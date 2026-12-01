@@ -834,15 +834,15 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
   <!-- ==================== AI PATCH CENTER ==================== -->
   <div id="ai-patch-modal" class="hidden fixed inset-0 z-[70] sf-modal-backdrop items-center justify-center p-3">
     <section class="sf-modal-panel w-full max-w-5xl bg-studio-panel border border-studio-border rounded-xl shadow-2xl flex flex-col overflow-hidden">
-      <header class="p-3 border-b border-studio-border flex items-center justify-between"><div><h2 class="text-sm font-bold text-white">AI Patch Center</h2><p class="text-[10px] text-studio-muted">Paste a structured patch, inspect the operations, then apply or download the result.</p></div><button data-close-modal="ai-patch-modal" class="text-studio-muted hover:text-white text-lg">×</button></header>
+      <header class="p-3 border-b border-studio-border flex items-center justify-between"><div><h2 class="text-sm font-bold text-white">AI Patch Center</h2><p class="text-[10px] text-studio-muted">Choose a patch, review changes, then apply.</p></div><button data-close-modal="ai-patch-modal" class="text-studio-muted hover:text-white text-lg">×</button></header>
       <div class="p-3 space-y-2 overflow-y-auto">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
-          <label class="text-[10px] text-studio-muted">Patch destination<select id="patch-target" class="block mt-1 w-full bg-studio-bg border border-studio-border rounded-md px-2 py-2 text-xs text-white"><option value="project">Active Website Project</option><option value="studio">SiteForge Studio source (imported HTML)</option></select></label>
-          <div id="studio-source-import-wrap" class="hidden"><label class="text-[10px] text-studio-muted">Import the SiteForge HTML you want to patch<input id="studio-source-file" type="file" accept=".html,.htm,text/html" class="block mt-1 w-full text-[10px] text-slate-300"/></label><div id="studio-source-status" class="text-[10px] text-amber-300 mt-1">No SiteForge source loaded yet.</div><button type="button" id="sf-fetch-source" class="mt-2 px-3 py-2 rounded bg-blue-600 text-white">Load published SiteForge</button></div>
+          <label class="text-[10px] text-studio-muted">Patch destination<select id="patch-target" class="block mt-1 w-full bg-studio-bg border border-studio-border rounded-md px-2 py-2 text-xs text-white"><option value="project">Active Website Project</option><option value="studio">SiteForge Studio (publish to GitHub)</option></select></label>
+          <div id="studio-source-import-wrap" class="hidden"><details><summary class="text-xs text-slate-300">Manual source options</summary><label class="text-[10px] text-studio-muted">Import the SiteForge HTML you want to patch<input id="studio-source-file" type="file" accept=".html,.htm,text/html" class="block mt-1 w-full text-[10px] text-slate-300"/></label><div id="studio-source-status" class="text-[10px] text-amber-300 mt-1">No SiteForge source loaded yet.</div><button type="button" id="sf-fetch-source" class="mt-2 px-3 py-2 rounded bg-blue-600 text-white">Load latest GitHub source</button></details><p class="text-xs text-slate-300 mt-2">Publishing target: donavinredding/SiteForge · main · index.html</p><label class="block mt-2 text-xs">GitHub access token (required to publish)<input id="sf-publish-token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" class="block w-full mt-1 p-2 rounded bg-studio-bg border border-studio-border" placeholder="Fine-grained token" /></label><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="text-xs text-blue-400">Create repository access token</a></div>
         </div>
-        <div class="text-[10px] text-studio-muted">For Studio patches, import the SiteForge HTML first and use path <code>SiteForge.html</code>. Supported JSON operations: <code>replace_file</code>, <code>create_file</code>, <code>replace_text</code>, <code>append_text</code>, <code>delete_file</code>, <code>rename_file</code>, <code>move_file</code>, <code>create_folder</code>, <code>delete_folder</code>. A simple <code>{"files":{"path":"contents"}}</code> object is also accepted.</div>
-        <label class="block text-xs">Import JSON patch <input id="sf-patch-file" type="file" accept=".json,application/json,.txt" class="block mt-1 w-full" /></label><textarea id="patch-json-input" class="sf-code w-full h-52 bg-[#0b0d10] border border-studio-border rounded-md p-3 text-[11px] leading-5 text-slate-200 resize-y" placeholder='{"operations":[{"type":"replace_text","path":"styles.css","search":"body {","replace":"body {
-  margin: 0;"}]}'></textarea>
+        <details class="text-[10px] text-studio-muted"><summary>Supported patch operations</summary>For Studio patches, import the SiteForge HTML first and use path <code>SiteForge.html</code>. Supported JSON operations: <code>replace_file</code>, <code>create_file</code>, <code>replace_text</code>, <code>append_text</code>, <code>delete_file</code>, <code>rename_file</code>, <code>move_file</code>, <code>create_folder</code>, <code>delete_folder</code>. A simple <code>{"files":{"path":"contents"}}</code> object is also accepted.</details>
+        <label class="block text-xs">Import JSON patch <input id="sf-patch-file" type="file" accept=".json,application/json,.txt" class="block mt-1 w-full" /></label><details><summary class="text-xs text-slate-300">Paste or edit patch JSON</summary><textarea id="patch-json-input" class="sf-code w-full h-52 bg-[#0b0d10] border border-studio-border rounded-md p-3 text-[11px] leading-5 text-slate-200 resize-y" placeholder='{"operations":[{"type":"replace_text","path":"styles.css","search":"body {","replace":"body {
+  margin: 0;"}]}'></textarea></details>
         <div class="flex flex-wrap gap-2"><button id="btn-preview-patch" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs">Validate & Preview</button><button id="btn-apply-patch" disabled class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs">Apply Patch</button><button id="btn-download-studio-patch" class="hidden px-3 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs">Download patched SiteForge</button></div>
         <div id="patch-preview" class="bg-studio-bg border border-studio-border rounded-md p-3 text-[11px] text-slate-300 min-h-16">Patch preview will appear here. Nothing changes until you click Apply Patch.</div>
       </div>
@@ -2382,16 +2382,47 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           saveEditorBuffer();
           pendingPatch=buildPatchPlan(target,ops);
           const preview=document.getElementById('patch-preview');
-          preview.innerHTML=`<div class="font-semibold text-emerald-300 mb-2">Validation passed — ${pendingPatch.plan.length} operation(s)</div><ul class="list-disc pl-5 space-y-1">${pendingPatch.plan.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul><div class="mt-3 pt-2 border-t border-studio-border"><div class="font-semibold text-slate-200 mb-1">File impact</div>${pendingPatch.changes.map(c=>`<div class="text-[10px] text-slate-400">${escapeHtml(c.path)}: ${c.before===null?'new':c.before.toLocaleString()+' chars'} → ${c.after===null?'deleted':c.after.toLocaleString()+' chars'}</div>`).join('') || '<div class="text-[10px] text-studio-muted">No file contents changed.</div>'}</div><p class="mt-2 text-studio-muted">${target==='studio'?'The patched SiteForge HTML will be downloaded as a new file. The currently running page cannot overwrite itself.':'Changes are staged in memory. Applying will save them to this project and refresh the canvas.'}</p>`;
+          preview.innerHTML=`<div class="font-semibold text-emerald-300 mb-2">Validation passed — ${pendingPatch.plan.length} operation(s)</div><ul class="list-disc pl-5 space-y-1">${pendingPatch.plan.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul><div class="mt-3 pt-2 border-t border-studio-border"><div class="font-semibold text-slate-200 mb-1">File impact</div>${pendingPatch.changes.map(c=>`<div class="text-[10px] text-slate-400">${escapeHtml(c.path)}: ${c.before===null?'new':c.before.toLocaleString()+' chars'} → ${c.after===null?'deleted':c.after.toLocaleString()+' chars'}</div>`).join('') || '<div class="text-[10px] text-studio-muted">No file contents changed.</div>'}</div><p class="mt-2 text-studio-muted">${target==='studio'?'Apply Patch publishes index.html to GitHub after confirmation. GitHub Pages deployment may take a few minutes.':'Changes are staged in memory. Applying will save them to this project and refresh the canvas.'}</p>`;
           for(const c of pendingPatch.changes){const d=document.createElement('details');const title=document.createElement('summary');title.textContent='Diff: '+c.path;d.append(title);const pre=document.createElement('pre');pre.className='whitespace-pre-wrap break-all max-h-72 overflow-auto text-[10px]';pre.textContent=diffText(pendingPatch.originalFiles[c.path],pendingPatch.files[c.path]);d.append(pre);preview.append(d);}
           document.getElementById('btn-download-studio-patch').disabled=false;
-          document.getElementById('btn-apply-patch').disabled=target==='studio';
+          document.getElementById('btn-apply-patch').disabled=!pendingPatch.changes.length; document.getElementById('btn-apply-patch').textContent=target==='studio'?'Apply Patch · Publish':'Apply Patch';
           document.getElementById('btn-download-studio-patch').classList.toggle('hidden',target!=='studio');
           showToast('Patch validated. Review the operations before applying.', 'success');
         } catch(err) { invalidatePatch(); document.getElementById('patch-preview').innerHTML=`<span class="text-rose-300">Patch error: ${escapeHtml(err.message)}</span>`; }
       }
 
+      let sfPublishing=false;
+      async function sfPublishStudio(){
+        if(sfPublishing||!validPending('studio'))return;
+        const plan=pendingPatch, tokenInput=document.getElementById('sf-publish-token');
+        const token=tokenInput.value.trim();
+        if(!token){showToast('Enter a repository-scoped GitHub token first.','warning');tokenInput.focus();return;}
+        const html=plan.files['SiteForge.html'];
+        if(html===plan.source){showToast('No changes to publish.','warning');return;}
+        if(!confirm('Publish this reviewed patch to donavinredding/SiteForge, main branch, index.html?'))return;
+        sfPublishing=true;const btn=document.getElementById('btn-apply-patch');btn.disabled=true;btn.textContent='Publishing…';
+        const url='https://api.github.com/repos/donavinredding/SiteForge/contents/index.html';
+        const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+        try{
+          validateStudio(html);
+          const res=await fetch(url+'?ref=main',{headers,cache:'no-store'});
+          if(!res.ok)throw new Error('GitHub read failed (HTTP '+res.status+'). Check repository token permissions.');
+          const file=await res.json();
+          if(file.encoding!=='base64'||!file.sha)throw new Error('Unexpected GitHub file response.');
+          const current=new TextDecoder().decode(Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+          if(current!==plan.source)throw new Error('Repository source differs from the reviewed source. Load the latest HTML from GitHub and validate again.');
+          if(pendingPatch!==plan||!validPending('studio'))throw new Error('Patch changed during publishing. Validate again.');
+          const bytes=new TextEncoder().encode(html);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+          const put=await fetch(url,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({message:'Apply reviewed SiteForge patch',content:btoa(binary),sha:file.sha,branch:'main'})});
+          if(!put.ok)throw new Error('GitHub publish failed (HTTP '+put.status+'). Check permissions or branch protection; revalidate before retrying.');
+          const result=await put.json();studioSourceText=html;invalidatePatch();
+          const preview=document.getElementById('patch-preview');preview.textContent='Published successfully. GitHub Pages deployment is pending. Commit: '+(result.commit?.sha||'confirmed');
+          showToast('Patch committed to GitHub.','success');
+        }catch(err){document.getElementById('patch-preview').textContent=err.message;showToast(err.message,'error');}
+        finally{tokenInput.value='';sfPublishing=false;btn.textContent='Apply Patch · Publish';btn.disabled=!pendingPatch;}
+      }
       function applyPatch() {
+        if(document.getElementById('patch-target').value==='studio'){sfPublishStudio();return;}
         if(!validPending('project'))return;
         const plan=pendingPatch;commitFS(plan.files,plan.folders);runAiDesignAudit();
         pendingPatch=null; document.getElementById('btn-apply-patch').disabled=true;
@@ -2662,14 +2693,13 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           sourceButton.disabled=true; status.textContent='Loading published source…';
           try {
             if(!/^https?:$/.test(location.protocol))throw new Error('Open the published GitHub Pages website first.');
-            const url=new URL(location.href);url.hash='';url.search='';
-            if(!url.pathname.endsWith('.html'))url.pathname=url.pathname.replace(/\/?$/,'/')+'index.html';
+            const url='https://raw.githubusercontent.com/donavinredding/SiteForge/main/index.html';
             const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(20000)});
             if(!response.ok)throw new Error('HTTP '+response.status);
             const source=await response.text();
             if(!source.includes('id="patch-json-input"')||!source.includes('function buildPatchPlan('))throw new Error('Response is not recognized as SiteForge source.');
             if(generation!==sourceGeneration)return false;
-            studioSourceText=source;invalidatePatch();status.textContent='Published source loaded ('+source.length.toLocaleString()+' characters).';return true;
+            studioSourceText=source;invalidatePatch();status.textContent='Repository source loaded ('+source.length.toLocaleString()+' characters).';return true;
           }catch(err){if(generation===sourceGeneration){status.textContent='Source load failed: '+err.message+'. Import HTML manually instead.';}return false;}
           finally{sourceButton.disabled=false;}
         }
@@ -2682,7 +2712,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           }catch(err){showToast('Patch import failed: '+err.message,'error');}finally{e.target.value='';}
         });
         document.getElementById('btn-preview-patch').addEventListener('click',async()=>{
-          if(document.getElementById('patch-target').value==='studio'&&!studioSourceText){if(!await loadPublishedSource())return;}
+          if(document.getElementById('patch-target').value==='studio'){if(!await loadPublishedSource())return;}
           previewPatch();
         });
         document.getElementById('btn-apply-patch').addEventListener('click',applyPatch);

@@ -258,6 +258,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
 }
 
 </style>
+<style id="sf-hybrid-css">#modal-preview-frame[hidden],#sf-preview-notice[hidden],[data-sf-live-link][hidden]{display:none!important}#sf-folder-status{overflow-wrap:anywhere}#sf-folder-reimport:disabled,#sf-folder-disconnect:disabled,#btn-connect-folder:disabled,#btn-sync-folder:disabled{opacity:.4}</style>
 </head>
 <body class="h-screen w-screen flex flex-col font-sans text-xs antialiased">
 <div id="sf-startup" role="status" aria-live="polite"><div><div class="sf-boot-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h1>SiteForge Studio</h1><p id="sf-startup-message">Preparing your workspace…</p><div class="sf-boot-track" aria-hidden="true"><i></i></div><button id="sf-startup-retry" hidden onclick="location.reload()">Retry loading</button></div></div>
@@ -456,6 +457,8 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
             <button id="btn-connect-folder" class="px-2 py-1.5 rounded bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/30 text-blue-200">Connect folder</button>
             <button id="btn-sync-folder" class="px-2 py-1.5 rounded bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200">Sync to folder</button>
           </div>
+          <label class="block text-xs text-slate-300">Connection mode<select id="sf-folder-connect-mode" class="w-full bg-studio-bg border border-studio-border rounded p-1"><option value="code">Connect &amp; import code/data (recommended)</option><option value="all">Connect &amp; import all files</option><option value="only">Connect only (keep workspace)</option></select></label>
+          <div class="flex flex-wrap gap-1"><button id="sf-folder-reimport" class="rounded bg-studio-surface border border-studio-border p-2">Read connected folder</button><button id="sf-folder-disconnect" class="rounded bg-studio-surface border border-studio-border p-2">Disconnect</button></div><p id="sf-folder-status" class="text-[10px] text-studio-muted" role="status" aria-live="polite">Choose the website root folder. Sync is manual; unrelated files are never deleted.</p>
           <select id="folder-import-mode" class="w-full bg-studio-bg border border-studio-border rounded p-1 text-slate-200"><option value="new">Import as new project</option><option value="replace">Replace active project</option><option value="merge">Import folder into project</option></select>
           <button id="btn-import-folder" class="w-full px-2 py-1.5 rounded bg-studio-surface border border-studio-border text-slate-200">Import folder</button>
           <button id="mobile-import-files" class="w-full justify-center rounded border border-studio-border p-2">Import files</button><input type="file" id="mobile-file-input" multiple hidden><input id="folder-import-input" type="file" webkitdirectory multiple hidden />
@@ -996,9 +999,9 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
 
         if(state.activeProjectId && state.activeProjectId!==project.id && state.projects.some(p=>p.id===state.activeProjectId)){saveEditorBuffer();persistProjectsToStorage();}
         state.activeProjectId = project.id;
-        sfCanvasEnabled=false;
+        sfCanvasEnabled=false;sfCanvasOverride=false;
         pendingPatch=null; previewPage='index.html'; collapsedFolders.clear(); openTabs.clear();
-        document.getElementById('file-storage-mode').textContent=directoryHandles.has(project.id)?'Local folder connected':'Browser workspace';
+        sfFolderUI();sfRestoreFolder(project.id);
         state.html = project.html || '';
         state.css = project.css || '';
         state.js = project.js || '';
@@ -1491,7 +1494,12 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       // Mobile memory guard: never load a large visual project automatically.
       const sfRecoveryMode=new URLSearchParams(location.search).get('sf_recovery')==='1';
       const sfPreviewLimit=12*1024*1024;
-      let sfCanvasEnabled=false,sfCanvasPaused=true;
+      let sfCanvasEnabled=false,sfCanvasPaused=true,sfCanvasOverride=false;
+      function sfLiveURL(){const p=state.projects.find(p=>p.id===state.activeProjectId);let raw=p?.liveURL||'';if(!raw&&/50.state|50.states/i.test(p?.name||''))raw='https://donavinredding.github.io/donavin-tianna-50-states/';try{const u=new URL(raw);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
+      async function sfConfigureLive(){const p=state.projects.find(p=>p.id===state.activeProjectId);if(!p)return;const raw=prompt('Published HTTPS website URL for this project:',sfLiveURL());if(raw===null)return;try{const u=new URL(raw.trim());if(u.protocol!=='https:'||u.username||u.password)throw new Error('Enter a valid HTTPS website URL.');p.liveURL=u.href;await persistProjectsToStorage();sfUpdateLiveLinks();}catch(e){showToast(e.message,'error');}}
+      function sfUpdateLiveLinks(){for(const el of document.querySelectorAll('[data-sf-live-link]')){const url=sfLiveURL();el.hidden=!url;if(url)el.href=url;else el.removeAttribute('href');}}
+      function sfLiveControls(parent){const box=document.createElement('div');box.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center';const a=document.createElement('a');a.dataset.sfLiveLink='1';a.textContent='Open full published website ↗';a.target='_blank';a.rel='noopener noreferrer';a.style.cssText='padding:10px;border-radius:7px;background:#2563eb;color:white';const b=document.createElement('button');b.type='button';b.textContent='Set published URL';b.style.cssText='padding:8px;border:1px solid #475569;border-radius:7px';b.onclick=sfConfigureLive;box.append(a,b);parent.append(box);sfUpdateLiveLinks();}
+
       function sfProjectUnits(files=state.files){let n=0;for(const c of Object.values(files))if(typeof c==='string')n+=c.length;return n;}
       function sfHeavyProject(){return sfProjectUnits()>sfPreviewLimit;}
       function sfSameFiles(a,b){if(!a||!b)return false;const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&a[k]===b[k]);}
@@ -1504,14 +1512,14 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         iframe.style.setProperty('display','none','important');notice.style.display='grid';notice.replaceChildren();
         const heading=document.createElement('strong');heading.textContent=heavy?'Large project — visual canvas paused':'Mobile safe mode';notice.append(heading);
         const msg=document.createElement('p');msg.textContent=heavy?'This project is too large for a safe embedded preview. Files, Code and patches are still available. Use the published website to test images and JavaScript.':'The visual canvas is off until you need it. Files and Code remain available.';notice.append(msg);
-        if(!heavy&&!sfRecoveryMode){const button=document.createElement('button');button.textContent='Load visual canvas';button.style.cssText='background:#2563eb;color:white;border-radius:8px;padding:12px';button.onclick=()=>{sfCanvasEnabled=true;renderCanvas();};notice.append(button);}
+        if(!sfRecoveryMode){const button=document.createElement('button');button.textContent=heavy?'Load original visual canvas (higher memory)':'Load visual canvas';button.style.cssText='background:#2563eb;color:white;border-radius:8px;padding:12px';button.onclick=()=>{if(heavy&&!confirm('The original visual canvas may slow or crash this browser. Continue?'))return;sfCanvasEnabled=true;sfCanvasOverride=heavy;renderCanvas();};notice.append(button);const preview=document.createElement('button');preview.textContent='Open website preview';preview.style.cssText='padding:10px;border:1px solid #475569;border-radius:7px';preview.onclick=()=>document.getElementById('btn-preview-modal').click();notice.append(preview);sfLiveControls(notice);}
         if(doc&&doc.body&&doc.body.childNodes.length){doc.open();doc.write('<!doctype html><html><body></body></html>');doc.close();}
         document.getElementById('layers-tree').textContent='Visual canvas paused.';updateInspectorUI();
       }
       function renderCanvas() {
         const doc = iframe.contentDocument;
         if (!doc) return;
-        if(sfRecoveryMode||sfHeavyProject()||(matchMedia('(max-width:1100px)').matches&&!sfCanvasEnabled)){sfShowPausedCanvas(doc);return;}
+        if(sfRecoveryMode||(sfHeavyProject()&&!sfCanvasOverride)||(matchMedia('(max-width:1100px)').matches&&!sfCanvasEnabled)){sfShowPausedCanvas(doc);return;}
         sfCanvasPaused=false;iframe.style.removeProperty('display');
         const pausedNotice=document.getElementById('sf-canvas-paused');if(pausedNotice)pausedNotice.style.display='none';
 
@@ -2228,6 +2236,18 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
          PROJECT FILESYSTEM, LOCAL FOLDER BRIDGE, AI SEARCH & PATCH CENTER
       ========================================================================= */
       const directoryHandles = new Map();
+      let sfFolderDBPromise=null,sfFolderBusy=false;
+      function sfFolderDB(){if(!sfFolderDBPromise)sfFolderDBPromise=new Promise((resolve,reject)=>{const r=indexedDB.open('siteforge-folder-links-v1',1);r.onupgradeneeded=()=>r.result.createObjectStore('links');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Folder link database blocked'));}).catch(e=>{sfFolderDBPromise=null;throw e;});return sfFolderDBPromise;}
+      async function sfFolderRecord(id,mode,handle){const db=await sfFolderDB();return new Promise((resolve,reject)=>{const tx=db.transaction('links',mode==='get'?'readonly':'readwrite');const store=tx.objectStore('links');const r=mode==='get'?store.get(id):mode==='put'?store.put(handle,id):store.delete(id);tx.oncomplete=()=>resolve(r.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Folder link transaction aborted'));});}
+      function sfFolderUI(message){const h=directoryHandles.get(state.activeProjectId),label=document.getElementById('file-storage-mode'),status=document.getElementById('sf-folder-status');if(label)label.textContent=h?'Connected: '+h.name:'Browser workspace';if(status)status.textContent=message|| (h?'Connected to '+h.name+'. Use Read connected folder or Sync to folder. Permission may be requested again.':'Choose your website root folder. Sync is manual.');for(const id of ['btn-connect-folder','btn-sync-folder','sf-folder-reimport','sf-folder-disconnect']){const b=document.getElementById(id);if(b)b.disabled=sfFolderBusy||sfRecoveryMode||(id!=='btn-connect-folder'&&!h);}}
+      async function sfRestoreFolder(id){if(sfRecoveryMode||directoryHandles.has(id))return;try{const h=await sfFolderRecord(id,'get');if(h?.kind==='directory'&&!directoryHandles.has(id)){directoryHandles.set(id,h);if(state.activeProjectId===id)sfFolderUI('Saved connection restored: '+h.name+'. Permission may be requested when reading or syncing.');}}catch(e){console.warn('Saved folder link unavailable',e);}}
+      async function sfReadConnected(handle,id,mode){if(mode==='only')return true;const batch={files:[],folders:[]};let skipped=0,bytes=0;
+        async function walk(dir,parent=''){for await(const entry of dir.values()){if(['.git','node_modules','.next','dist','.cache'].includes(entry.name)||/^\.env(?:\.|$)/i.test(entry.name)){skipped++;continue;}const path=treeJoin(parent,entry.name);if(entry.kind==='directory'){batch.folders.push(path);await walk(entry,path);}else{if(mode==='code'&&!/\.(?:html?|css|m?js|cjs|ts|tsx|jsx|json|webmanifest|svg|xml|txt|md|csv|yaml|yml|toml)$/i.test(path)){skipped++;continue;}const file=await entry.getFile();if(mode==='code'&&file.size>4*1024*1024){skipped++;continue;}bytes+=file.size;if(bytes>64*1024*1024)throw new Error('Import exceeds 64 MiB. Choose code/data only or connect without importing.');batch.files.push({file,path});}}}
+        await walk(handle);if(state.activeProjectId!==id)throw new Error('Project switched; import cancelled.');if(!batch.files.length){sfFolderUI('Connected, but no matching files found. Check the selected root or import mode.');return false;}
+        const ok=await commitTreeImport(batch,'','merge',id);if(ok){await persistProjectsToStorage();sfFolderUI('Connected: '+handle.name+' · '+batch.files.length+' files read'+(skipped?' · '+skipped+' items skipped':'')+'.');}else sfFolderUI('Connected, but import cancelled. Existing workspace is unchanged.');return !!ok;
+      }
+      async function sfDisconnectFolder(){const id=state.activeProjectId;if(sfFolderBusy||!directoryHandles.has(id))return;directoryHandles.delete(id);try{await sfFolderRecord(id,'delete');}catch(e){showToast('Could not remove saved link: '+e.message,'warning');}sfFolderUI('Disconnected. Workspace and disk files remain unchanged.');}
+
       const collapsedFolders = new Set();
       const openTabs = new Set();
       let editorBaseline = '';
@@ -2527,28 +2547,17 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       }
 
       async function connectLocalFolder() {
-        const picker = document.getElementById('folder-import-input');
-        if (!window.isSecureContext || !window.showDirectoryPicker) {
-          showToast('Live folder connection unavailable. Import a copy instead; use Chrome or Edge on localhost for sync.', 'warning');
-          picker.value=''; picker.click(); return;
-        }
-        const projectId=state.activeProjectId;
-        try {
-          const handle=await window.showDirectoryPicker({mode:'readwrite'});
-          const batch={files:[],folders:[]};
-          for await (const child of handle.values()) await collectImportHandle(child,'',batch);
-          if(state.activeProjectId!==projectId) throw new Error('Project changed during folder selection.');
-          if(!confirm('Import this folder into the active project and connect it for manual sync? Existing project files will be kept.')) return;
-          if (!(await commitTreeImport(batch,''))) return;
-          directoryHandles.set(projectId,handle);
-          document.getElementById('file-storage-mode').textContent='Local folder connected';
-          showToast('Folder connected. Sync is manual.', 'success');
-        } catch(err) {
-          if(err.name==='AbortError') return;
-          console.error('Folder connection failed',err);
-          showToast('Connection failed: '+err.message+' — use Import folder to copy files.', 'error');
-        }
+        if(sfFolderBusy||sfRecoveryMode)return;
+        if(!window.isSecureContext||typeof window.showDirectoryPicker!=='function'){sfFolderUI('This browser cannot maintain a writable folder link. Use desktop Chrome/Edge over HTTPS, or Import folder for a copy.');showToast('Folder linking is unavailable in this browser. Use Import folder.','warning');return;}
+        const id=state.activeProjectId,mode=document.getElementById('sf-folder-connect-mode').value;
+        sfFolderBusy=true;sfFolderUI('Choose the website root folder…');
+        try{const handle=await window.showDirectoryPicker({mode:'readwrite'});if(state.activeProjectId!==id)throw new Error('Project switched; connection cancelled.');
+          directoryHandles.set(id,handle);sfFolderUI('Connected: '+handle.name+'. Reading files…');
+          try{await sfFolderRecord(id,'put',handle);}catch(e){showToast('Connected for this session; browser could not remember the link.','warning');}
+          await sfReadConnected(handle,id,mode);if(mode==='only')sfFolderUI('Connected: '+handle.name+'. No files imported.');showToast('Folder connected: '+handle.name,'success');
+        }catch(e){if(e.name!=='AbortError'){sfFolderUI('Folder operation: '+e.message);showToast(e.message,'error');}else sfFolderUI('Folder selection cancelled.');}finally{sfFolderBusy=false;const message=document.getElementById('sf-folder-status').textContent;sfFolderUI(message);}
       }
+      async function sfReimportFolder(){const id=state.activeProjectId,h=directoryHandles.get(id);if(!h||sfFolderBusy)return;const mode=document.getElementById('sf-folder-connect-mode').value;sfFolderBusy=true;sfFolderUI('Reading connected folder…');try{if(h.queryPermission&&await h.queryPermission({mode:'read'})!=='granted'&&await h.requestPermission({mode:'read'})!=='granted')throw new Error('Folder permission denied. Reconnect the folder.');await sfReadConnected(h,id,mode==='only'?'code':mode);}catch(e){sfFolderUI(e.message);showToast(e.message,'error');}finally{sfFolderBusy=false;sfFolderUI(document.getElementById('sf-folder-status').textContent);}}
 
       async function writeDirectoryFiles(handle, files) {
         for(const [path,content] of Object.entries(files)) {
@@ -2574,7 +2583,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       }
 
       async function syncToLocalFolder(){
-        const id=state.activeProjectId,handle=directoryHandles.get(id);if(!handle){showToast('Connect a folder for this project first.','warning');return;}
+        const id=state.activeProjectId,handle=directoryHandles.get(id);if(sfFolderBusy||sfRecoveryMode)return;if(!handle){showToast('Connect a folder for this project first.','warning');return;}
         saveEditorBuffer();ensureCoreFiles();const files={...state.files},folders=[...state.folders];files['index.html']=exportIndex();
         if(!confirm('Write '+Object.keys(files).length+' files to '+handle.name+'? Existing same-name local files will be overwritten; unrelated files stay untouched.'))return;
         try{if((await handle.queryPermission({mode:'readwrite'}))!=='granted'&&(await handle.requestPermission({mode:'readwrite'}))!=='granted')throw new Error('Permission denied');if(state.activeProjectId!==id)throw new Error('Project switched; sync cancelled.');for(const path of folders){let dir=handle;for(const part of path.split('/'))dir=await dir.getDirectoryHandle(part,{create:true});}await writeDirectoryFiles(handle,files);showToast('Project synced to '+handle.name,'success');}catch(err){showToast('Sync failed (some files may already have been written): '+err.message,'error');}
@@ -2658,43 +2667,51 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       function dataFor(path,content){return isBinary(content)?content:'data:'+mimeFor(path)+';charset=utf-8,'+encodeURIComponent(content);}
       function localCSS(content,path,visited=new Set()){
         if(visited.has(path))return '';const seen=new Set(visited);seen.add(path);
-        return content.replace(/@import\s+(?:url\(\s*)?['"]?([^'"\s;)]+)['"]?\s*\)?\s*;/gi,(m,url)=>{const p=virtualPath(url,path);return p&&Object.hasOwn(state.files,p)?localCSS(state.files[p],p,seen):m;}).replace(/url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/gi,(m,q,url)=>{const p=virtualPath(url,path);return p&&Object.hasOwn(state.files,p)?'url("'+dataFor(p,state.files[p])+'")':m;});
+        return content.replace(/@import\s+(?:url\(\s*)?['"]?([^'"\s;)]+)['"]?\s*\)?\s*;/gi,(m,url)=>{const p=virtualPath(url,path);return p&&Object.hasOwn(state.files,p)?localCSS(state.files[p],p,seen):m;}).replace(/url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/gi,(m,q,url)=>{const p=virtualPath(url,path);if(!p)return m;const c=state.files[p],remote=sfAssetRemote(p);if(sfPreviewSession?.smart&&remote&&(sfHeavyProject()||!Object.hasOwn(state.files,p)))return 'url("'+remote+'")';if(typeof c==='string'&&c.length<=2*1024*1024)return 'url("'+dataFor(p,c)+'")';return m;});
       }
-      function sfPreviewRuntime(files,base){
+      function sfPreviewRuntime(files,base,session,smart){
         const send=(kind,message)=>{try{parent.postMessage({sfDiagnostic:true,kind,message:String(message).slice(0,500)},'*');}catch{}};
-        const resolve=raw=>{try{const u=new URL(String(raw),'https://siteforge.invalid/'+base);return u.origin==='https://siteforge.invalid'?decodeURIComponent(u.pathname.slice(1)):null;}catch{return null;}};
+        const resolve=raw=>{try{if(!raw||/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(String(raw)))return null;const u=new URL(String(raw),'https://siteforge.invalid/'+base);return u.origin==='https://siteforge.invalid'?decodeURIComponent(u.pathname.slice(1)):null;}catch{return null;}};
         const safeURL=raw=>String(raw||'').split('?')[0].split('#')[0].slice(0,200);
+        const waiters=new Map(),cache=new Map();let seq=0;const originalFetch=window.fetch.bind(window);
+        addEventListener('message',e=>{const m=e.data;if(e.source!==parent||m?.sfFileReply!==session||!waiters.has(m.id))return;const w=waiters.get(m.id);waiters.delete(m.id);clearTimeout(w.timer);m.error?w.reject(new Error(m.error)):w.resolve(m.value);});
+        function request(p){if(Object.hasOwn(files,p))return Promise.resolve(files[p]);if(cache.has(p))return cache.get(p);const promise=new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{waiters.delete(id);reject(new Error('Preview file request timed out: '+p));},15000);waiters.set(id,{resolve,reject,timer});parent.postMessage({sfFileRequest:session,id,path:p},'*');});cache.set(p,promise);promise.catch(()=>cache.delete(p));return promise;}
         addEventListener('error',e=>{if(e.message)send('error',e.message+' (line '+(e.lineno||'?')+')');else{const t=e.target;send('resource','Failed resource: '+safeURL(t?.getAttribute?.('src')||t?.getAttribute?.('href')||t?.tagName));}},true);
         addEventListener('unhandledrejection',e=>send('error',e.reason?.message||e.reason));
-        // Opaque sandbox origins cannot use real browser storage. Never expose Studio credentials.
-        for(const key of ['localStorage','sessionStorage']){try{window[key].getItem('__sf_probe');}catch{try{const store=new Map();Object.defineProperty(window,key,{configurable:true,value:{get length(){return store.size;},key:i=>Array.from(store.keys())[i]??null,getItem:k=>store.get(String(k))??null,setItem:(k,v)=>store.set(String(k),String(v)),removeItem:k=>store.delete(String(k)),clear:()=>store.clear()}});send('notice',key+' is temporary in this preview.');}catch{send('error',key+' unavailable in sandbox');}}}
-        const originalFetch=window.fetch.bind(window);window.fetch=async(input,init)=>{const raw=typeof input==='string'?input:input instanceof URL?input.href:input.url;const p=resolve(raw);try{if(p&&Object.hasOwn(files,p)){const response=await originalFetch(files[p],init);send('ok','Loaded local '+p);return response;}if(p){send('resource','Missing local file: '+p);throw new Error('Missing preview file: '+p);}const response=await originalFetch(input,init);if(!response.ok)send('resource','HTTP '+response.status+' '+safeURL(raw));return response;}catch(e){send('error','Fetch failed: '+safeURL(raw)+' — '+e.message);throw e;}};
-        const convert=raw=>{const p=resolve(raw);return p&&Object.hasOwn(files,p)?files[p]:raw;};
-        const originalSet=Element.prototype.setAttribute;Element.prototype.setAttribute=function(name,value){if(/^(src|href|xlink:href|poster)$/i.test(name)&&/^(IMG|IMAGE|SOURCE|VIDEO|AUDIO)$/i.test(this.tagName))value=convert(value);return originalSet.call(this,name,value);};
-        const originalNS=Element.prototype.setAttributeNS;Element.prototype.setAttributeNS=function(ns,name,value){if(/^(href|xlink:href)$/i.test(name)&&/^(image)$/i.test(this.localName))value=convert(value);return originalNS.call(this,ns,name,value);};
-        const img=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');if(img?.set&&img.configurable)Object.defineProperty(HTMLImageElement.prototype,'src',{...img,set(v){img.set.call(this,convert(v));}});
-        function fix(el){if(!el?.matches)return;if(el.matches('img,svg image,source,video,audio'))for(const a of ['src','href','xlink:href','poster']){const v=el.getAttribute(a);if(v){const next=convert(v);if(next!==v)originalSet.call(el,a,next);}}if(el.tagName==='IMG'){el.loading='lazy';el.decoding='async';}}
+        for(const key of ['localStorage','sessionStorage']){try{window[key].getItem('__sf_probe');}catch{try{const store=new Map();Object.defineProperty(window,key,{value:{getItem:k=>store.has(String(k))?store.get(String(k)):null,setItem:(k,v)=>store.set(String(k),String(v)),removeItem:k=>store.delete(String(k)),clear:()=>store.clear(),key:i=>Array.from(store.keys())[i]??null,get length(){return store.size;}}});}catch{}}}
+        window.fetch=async(input,init)=>{const raw=typeof input==='string'?input:input instanceof URL?input.href:input.url;const p=resolve(raw);try{if(p){const response=await originalFetch(await request(p),init);send('ok','Loaded local '+p);return response;}const response=await originalFetch(input,init);if(!response.ok)send('resource','HTTP '+response.status+' '+safeURL(raw));return response;}catch(e){send('error','Fetch failed: '+safeURL(raw)+' — '+e.message);throw e;}};
+        const originalSet=Element.prototype.setAttribute,originalNS=Element.prototype.setAttributeNS;const pending=new WeakMap();
+        function deferred(el,name,value,write){const p=resolve(value);if(!p)return false;let map=pending.get(el);if(!map){map=new Map();pending.set(el,map);}if(map.get(name)===String(value))return true;map.set(name,String(value));request(p).then(url=>{if(map.get(name)===String(value)){write(url);}}).catch(e=>send('resource',p+': '+e.message));return true;}
+        function cancel(el,name){pending.get(el)?.delete(name);}
+        Element.prototype.setAttribute=function(name,value){if(/^(src|href|xlink:href|poster)$/i.test(name)&&/^(IMG|IMAGE|SOURCE|VIDEO|AUDIO)$/i.test(this.tagName)){if(deferred(this,name,value,v=>originalSet.call(this,name,v)))return;cancel(this,name);}return originalSet.call(this,name,value);};
+        Element.prototype.setAttributeNS=function(ns,name,value){if(/^(href|xlink:href)$/i.test(name)&&/^image$/i.test(this.localName)){if(deferred(this,name,value,v=>originalNS.call(this,ns,name,v)))return;cancel(this,name);}return originalNS.call(this,ns,name,value);};
+        const img=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');if(img?.set&&img.configurable)Object.defineProperty(HTMLImageElement.prototype,'src',{...img,set(v){if(deferred(this,'src',v,url=>img.set.call(this,url)))return;cancel(this,'src');img.set.call(this,v);}});
+        function fix(el){if(!el?.matches||!el.matches('img,svg image,source,video,audio'))return;if(smart&&el.tagName==='IMG'){el.loading='lazy';el.decoding='async';}for(const a of ['src','href','xlink:href','poster']){const placeholder=el.getAttribute('data-sf-lazy-'+a.replace(':','-'));const v=placeholder||el.getAttribute(a);if(!v||!resolve(v))continue;if(placeholder)el.removeAttribute('data-sf-lazy-'+a.replace(':','-'));deferred(el,a,v,url=>originalSet.call(el,a,url));}}
         new MutationObserver(records=>{for(const r of records){if(r.type==='attributes')fix(r.target);else for(const n of r.addedNodes){fix(n);n.querySelectorAll?.('img,svg image,source,video,audio').forEach(fix);}}}).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['src','href','xlink:href','poster']});
-        addEventListener('DOMContentLoaded',()=>send('ok','JavaScript bridge ready; DOM loaded.'));
-        addEventListener('load',()=>send('ok','Window load completed.'));
+        addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('img,svg image,source,video,audio').forEach(fix);send('ok','JavaScript bridge ready; DOM loaded.');});addEventListener('load',()=>send('ok','Window load completed.'));
       }
+
       function sfDiagnosticPanel(frame,mode){
         let panel=document.getElementById('sf-diagnostics');if(!panel){panel=document.createElement('details');panel.id='sf-diagnostics';panel.style.cssText='background:#14171c;color:#e2e8f0;padding:8px 12px;font:12px system-ui;max-height:32vh;overflow:auto;flex-shrink:0';const title=document.createElement('summary');title.textContent='Preview diagnostics';panel.append(title);const note=document.createElement('p');note.textContent='Preview may differ from GitHub Pages. Storage is isolated; authentication, IndexedDB and external services may not work.';panel.append(note);const log=document.createElement('pre');log.id='sf-diagnostic-log';log.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';panel.append(log);const copy=document.createElement('button');copy.textContent='Copy diagnostics';copy.style.cssText='padding:6px;color:#93c5fd';copy.onclick=()=>navigator.clipboard.writeText(log.textContent).catch(()=>showToast('Clipboard unavailable','error'));panel.append(copy);frame.before(panel);window.addEventListener('message',e=>{if(e.source!==frame.contentWindow||e.data?.sfDiagnostic!==true)return;const kind=String(e.data.kind);const msg=String(e.data.message).slice(0,500);const lines=log.textContent.split('\n').filter(Boolean);if(lines.length>=100)return;log.textContent+=(log.textContent?'\n':'')+kind.toUpperCase()+': '+msg;if(kind==='error'||kind==='resource')panel.open=true;});}
         document.getElementById('sf-diagnostic-log').textContent=mode==='lite'?'Lite mode: JavaScript is disabled. Select Smart or Interactive to test dynamic content.':'Starting sandboxed JavaScript preview…';
       }
+      let sfPreviewSession=null;
+      function sfPreviewCodeUnits(){let n=0;for(const [p,c] of Object.entries(state.files))if(/\.(html?|css|m?js|json|svg)$/i.test(p)&&!isBinary(c))n+=c.length;return n;}
+      function sfAssetRemote(path){const base=sfLiveURL();if(!base||! /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(path))return null;try{const u=new URL(base);if(!u.pathname.endsWith('/'))u.pathname=u.pathname.replace(/[^/]+$/,'');return new URL(path.split('/').map(encodeURIComponent).join('/'),u).href;}catch{return null;}}
+      window.addEventListener('message',e=>{const f=document.getElementById('modal-preview-frame'),m=e.data,session=sfPreviewSession;if(!session||e.source!==f?.contentWindow||m?.sfFileRequest!==session.key||state.activeProjectId!==session.projectId||!Number.isSafeInteger(m.id))return;const reply={sfFileReply:session.key,id:m.id};try{const p=normalizePath(m.path);if(p!==m.path||/(^|\/)(\.git|\.env(?:\.[^/]*)?)(\/|$)/i.test(p))throw new Error('Blocked file path');const c=state.files[p];const remote=sfAssetRemote(p);if(session.smart&&remote&&(sfHeavyProject()||!Object.hasOwn(state.files,p)))reply.value=remote;else if(!Object.hasOwn(state.files,p))throw new Error('Missing local file');else{if(c.length>8*1024*1024||session.sent+c.length>24*1024*1024){if(remote)reply.value=remote;else throw new Error('Preview memory budget reached. Use published website.');}else{session.sent+=c.length;reply.value=dataFor(p,c);}}}catch(err){reply.error=err.message;}e.source.postMessage(reply,'*');});
       function previewDocument(path,editing=false){
         ensureCoreFiles();const source=path==='index.html'?exportIndex():state.files[path];const d=new DOMParser().parseFromString(source||'','text/html');
         // In the design canvas preserve source attributes for round-trip serialization.
         const mark=(el,attr,value)=>{if(editing)el.setAttribute('data-sf-original-'+attr,el.getAttribute(attr)||'');el.setAttribute(attr,value);};
-        for(const el of d.querySelectorAll('[src],[href],[poster]'))for(const attr of ['src','href','poster']){if(!el.hasAttribute(attr))continue;const p=virtualPath(el.getAttribute(attr),path);if(!p||!Object.hasOwn(state.files,p))continue;if(el.tagName==='A'&&attr==='href'){if(!editing){el.setAttribute('data-sf-page',p);el.setAttribute('href','#');}continue;}if(el.tagName==='LINK'&&/stylesheet/i.test(el.rel)){mark(el,attr,dataFor(p,localCSS(state.files[p],p)));}else if(el.tagName==='SCRIPT'){if(!editing)mark(el,attr,dataFor(p,state.files[p]));}else mark(el,attr,dataFor(p,state.files[p]));}
+        for(const el of d.querySelectorAll('[src],[href],[poster]'))for(const attr of ['src','href','poster']){if(!el.hasAttribute(attr))continue;const p=virtualPath(el.getAttribute(attr),path);if(!p)continue;if(!editing&&/^(img|image|source|video|audio)$/i.test(el.localName)){el.setAttribute('data-sf-lazy-'+attr,el.getAttribute(attr));el.removeAttribute(attr);continue;}if(!Object.hasOwn(state.files,p))continue;if(el.tagName==='A'&&attr==='href'){if(!editing){el.setAttribute('data-sf-page',p);el.setAttribute('href','#');}continue;}if(el.tagName==='LINK'&&/stylesheet/i.test(el.rel)){mark(el,attr,dataFor(p,localCSS(state.files[p],p)));}else if(el.tagName==='SCRIPT'){if(!editing)mark(el,attr,dataFor(p,state.files[p]));}else mark(el,attr,dataFor(p,state.files[p]));}
         for(const el of d.querySelectorAll('style')){if(editing)el.setAttribute('data-sf-original-css',el.textContent);el.textContent=localCSS(el.textContent,path);}
         for(const el of d.querySelectorAll('[style]')){const v=el.getAttribute('style'),next=localCSS(v,path);if(v!==next)mark(el,'style',next);}
         for(const el of d.querySelectorAll('base,meta[http-equiv="refresh" i]'))el.remove();
         if(editing&&!isFullHtml(state.html)&&path==='index.html'){for(const el of d.querySelectorAll('script[src]'))if(el.getAttribute('src')==='script.js')el.setAttribute('data-sf-generated','1');}
         if(editing){const csp=d.createElement('meta');csp.httpEquiv='Content-Security-Policy';csp.content="script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";d.head.prepend(csp);}
         else{
-          const files=Object.fromEntries(Object.entries(state.files).map(([p,c])=>[p,dataFor(p,c)]));
-          const bridge=d.createElement('script');bridge.textContent=`(()=>{const files=${JSON.stringify(files).replace(/</g,'\\u003c')};const base=${JSON.stringify(path).replace(/</g,'\\u003c')};(${sfPreviewRuntime.toString()})(files,base);document.addEventListener('click',e=>{const a=e.target.closest('[data-sf-page]');if(a){e.preventDefault();parent.postMessage({siteforgePage:a.dataset.sfPage},'*');}});})();`;d.head.prepend(bridge);
+          const files={}; // Files are requested individually from the isolated preview bridge.
+          const bridge=d.createElement('script');bridge.textContent=`(()=>{const files=${JSON.stringify(files).replace(/</g,'\\u003c')};const base=${JSON.stringify(path).replace(/</g,'\\u003c')};(${sfPreviewRuntime.toString()})(files,base,${JSON.stringify(sfPreviewSession?.key||'')},${JSON.stringify(!!sfPreviewSession?.smart)});document.addEventListener('click',e=>{const a=e.target.closest('[data-sf-page]');if(a){e.preventDefault();parent.postMessage({siteforgePage:a.dataset.sfPage},'*');}});})();`;d.head.prepend(bridge);
           // Import maps allow straightforward relative ES module imports (including nested modules).
           const modules={};for(const [p,c] of Object.entries(state.files))if(/\.(m?js)$/i.test(p)&&!isBinary(c)){const rewritten=c.replace(/((?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"])(\.{1,2}\/[^'"]+)(['"])/g,(m,a,u,b)=>{const resolved=virtualPath(u,p);return resolved&&Object.hasOwn(state.files,resolved)?a+'sf-module:'+resolved+b:m;});modules['sf-module:'+p]=dataFor(p,rewritten);}
           const map=d.createElement('script');map.type='importmap';map.textContent=JSON.stringify({imports:modules}).replace(/</g,'\\u003c');d.head.prepend(map);
@@ -2703,14 +2720,19 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         return d;
       }
       function refreshInteractivePreview(path='index.html'){
-        let mode=document.getElementById('sf-preview-mode');if(!mode){mode=document.createElement('select');mode.id='sf-preview-mode';mode.setAttribute('aria-label','Preview mode');mode.style.cssText='background:#14171c;color:#e2e8f0;padding:8px';mode.add(new Option('Lite preview (HTML/CSS)','lite'));mode.add(new Option('Smart preview (JavaScript)','smart'));mode.add(new Option('Interactive preview','full'));mode.value=matchMedia('(max-width:1100px)').matches?'lite':'full';document.getElementById('modal-preview-frame').before(mode);mode.onchange=()=>refreshInteractivePreview(previewPage);}
-        if(!Object.hasOwn(state.files,path)||!/\.html?$/i.test(path))return;
-        previewPage=path;const frame=document.getElementById('modal-preview-frame');
-        if(sfHeavyProject()||sfRecoveryMode){
-          frame.srcdoc='';sfDiagnosticPanel(frame,'lite');document.getElementById('sf-diagnostic-log').textContent='Embedded preview paused: large project or recovery session. Use the published website for full testing. No files were changed.';document.getElementById('sf-diagnostics').open=true;return;
-        }
-        let indicator=document.getElementById('sf-preview-loading');if(!indicator){indicator=document.createElement('span');indicator.id='sf-preview-loading';indicator.className='sf-mini-spin';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading preview');frame.before(indicator);}indicator.hidden=false;frame.addEventListener('load',()=>{indicator.hidden=true;},{once:true});setTimeout(()=>{indicator.hidden=true;},20000);sfDiagnosticPanel(frame,mode.value);const lite=mode?.value==='lite';const doc=previewDocument(path,lite);if(lite){for(const el of doc.querySelectorAll('script,iframe,object,embed,video,audio'))el.remove();for(const el of doc.querySelectorAll('img'))el.loading='lazy';}frame.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
-        const select=document.getElementById('preview-page-select');select.replaceChildren();for(const p of Object.keys(state.files).filter(p=>/\.html?$/i.test(p))){const opt=document.createElement('option');opt.value=p;opt.textContent=p;opt.selected=p===path;select.append(opt);}
+        const frame=document.getElementById('modal-preview-frame');let mode=document.getElementById('sf-preview-mode');if(!mode){const toolbar=document.createElement('div');toolbar.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;background:#14171c;color:#e2e8f0';mode=document.createElement('select');mode.id='sf-preview-mode';mode.setAttribute('aria-label','Preview mode');mode.style.cssText='background:#14171c;color:#e2e8f0;padding:8px';for(const [label,value] of [['Lite (HTML/CSS)','lite'],['Smart (on-demand files)','smart'],['Full local preview','full'],['Published website','live']])mode.add(new Option(label,value));toolbar.append(mode);sfLiveControls(toolbar);frame.before(toolbar);mode.onchange=()=>refreshInteractivePreview(previewPage);}
+        if(!Object.hasOwn(state.files,path)||!/\.html?$/i.test(path))path='index.html';
+        const projectChanged=mode.dataset.project!==state.activeProjectId;if(projectChanged){mode.dataset.project=state.activeProjectId;mode.value=sfHeavyProject()&&sfLiveURL()?'live':'smart';}
+        previewPage=path;sfUpdateLiveLinks();const select=document.getElementById('preview-page-select');select.replaceChildren();for(const p of Object.keys(state.files).filter(p=>/\.html?$/i.test(p))){const opt=new Option(p,p,false,p===path);select.append(opt);}
+        sfPreviewSession=null;frame.srcdoc='';let indicator=document.getElementById('sf-preview-loading');if(!indicator){indicator=document.createElement('span');indicator.id='sf-preview-loading';indicator.className='sf-mini-spin';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading preview');frame.before(indicator);}indicator.hidden=true;frame.hidden=false;
+        let note=document.getElementById('sf-preview-notice');if(!note){note=document.createElement('div');note.id='sf-preview-notice';note.style.cssText='padding:16px;color:#e2e8f0;background:#14171c;font:14px system-ui;flex-shrink:0';frame.before(note);}note.hidden=true;note.replaceChildren();
+        const explain=message=>{frame.hidden=true;note.hidden=false;note.textContent=message;sfLiveControls(note);};
+        if(mode.value==='live'){explain('Open the actual published website in a separate tab. It includes all deployed functionality and photos, but not unpublished edits.');return;}
+        if(sfRecoveryMode){explain('Recovery mode: local preview is disabled to protect saved projects.');return;}
+        if(sfPreviewCodeUnits()>6*1024*1024||(mode.value==='full'&&sfHeavyProject())){explain('This local preview exceeds the safe memory limit. Try Smart Preview, or open the published website.');return;}
+        if(mode.value==='lite'&&sfHeavyProject()){explain('For large projects, Smart Preview or the published website is safer than embedding assets in Lite mode.');return;}
+        const lite=mode.value==='lite';const session={key:crypto.randomUUID?.()||Date.now()+'-'+Math.random(),projectId:state.activeProjectId,smart:mode.value==='smart',sent:0};sfPreviewSession=session;indicator.hidden=false;sfDiagnosticPanel(frame,mode.value);const panel=document.getElementById('sf-diagnostics');if(panel)panel.hidden=false;
+        try{const doc=previewDocument(path,lite);if(lite){for(const el of doc.querySelectorAll('script,iframe,object,embed,video,audio'))el.remove();for(const el of doc.querySelectorAll('img'))el.loading='lazy';}const html='<!DOCTYPE html>'+doc.documentElement.outerHTML;if(html.length>12*1024*1024)throw new Error('Generated preview is too large. Use published website.');frame.addEventListener('load',()=>{if(sfPreviewSession===session)indicator.hidden=true;},{once:true});setTimeout(()=>{if(sfPreviewSession===session)indicator.hidden=true;},20000);frame.srcdoc=html;}catch(e){indicator.hidden=true;sfPreviewSession=null;explain(e.message);}
       }
 
       function initFileAndAiTools() {
@@ -2733,7 +2755,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           try {
             showToast('Importing '+files.length+' files…','info');
             const mode=document.getElementById('folder-import-mode').value;if(mode==='replace'&&!confirm('Replace all files in this project? Undo can restore them.'))return;const projectId=state.activeProjectId;
-            await commitTreeImport({files:files.map(file=>({file,path:mode==='merge'?(file.webkitRelativePath||file.name):((file.webkitRelativePath||file.name).split('/').slice(1).join('/')||file.name)})),folders:[]}, '',mode,projectId);
+            await commitTreeImport({files:files.map(file=>({file,path:((file.webkitRelativePath||file.name).split('/').slice(1).join('/')||file.name)})),folders:[]}, '',mode,projectId);
             document.getElementById('file-tree-filter').value = '';
             renderFileTree();
           } catch(err) { console.error('Folder import failed',err); showToast('Import failed: '+err.message,'error'); }
@@ -2773,7 +2795,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         });
         document.getElementById('btn-new-file').addEventListener('click',()=>createProjectFile(false));
         document.getElementById('btn-new-folder').addEventListener('click',()=>createProjectFile(true));
-        document.getElementById('btn-connect-folder').addEventListener('click',connectLocalFolder);
+        document.getElementById('btn-connect-folder').addEventListener('click',connectLocalFolder);document.getElementById('sf-folder-reimport').onclick=sfReimportFolder;document.getElementById('sf-folder-disconnect').onclick=sfDisconnectFolder;sfFolderUI();
         document.getElementById('btn-sync-folder').addEventListener('click',syncToLocalFolder);
         document.getElementById('file-tree-filter').addEventListener('input',renderFileTree);
         document.getElementById('btn-open-search').addEventListener('click',()=>{openModal('code-search-modal');document.getElementById('code-search-input').focus();});
@@ -3086,7 +3108,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         document.getElementById('preview-page-select').onchange=e=>refreshInteractivePreview(e.target.value);
         window.addEventListener('message',e=>{const f=document.getElementById('modal-preview-frame');if(e.source===f.contentWindow&&typeof e.data?.siteforgePage==='string'&&Object.hasOwn(state.files,e.data.siteforgePage))refreshInteractivePreview(e.data.siteforgePage);});
         document.getElementById('btn-close-preview-modal').addEventListener('click', () => {
-          document.getElementById('preview-modal').classList.add('hidden');document.getElementById('modal-preview-frame').srcdoc='';
+          document.getElementById('preview-modal').classList.add('hidden');sfPreviewSession=null;document.getElementById('modal-preview-frame').srcdoc='';
         });
 
         // Code & AI Drawer Controls

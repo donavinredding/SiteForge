@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SiteForge Studio — Pure Vanilla Web Builder & Code IDE</title>
+  <style id="sf-memory-guard-css">
+    @media(max-width:1100px){.sf-modal-backdrop{backdrop-filter:none!important}#preview-wrapper{transition:none!important}}
+    .hidden,[hidden]{display:none!important}
+  </style>
   <style id="sf-deploy-css">
 .sf-mini-spin[hidden]{display:none!important}.sf-mini-spin{display:inline-block;width:16px;height:16px;border:2px solid #64748b55;border-top-color:#60a5fa;border-radius:50%;animation:sfMiniSpin .85s linear infinite;vertical-align:middle;flex:none}@keyframes sfMiniSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.sf-mini-spin{animation:none;border-color:#60a5fa}}
 #sf-deploy-notice{position:fixed;right:12px;bottom:100px;z-index:2147483646;max-width:min(360px,calc(100vw - 24px));padding:12px;background:#14171cee;border:1px solid #334155;border-radius:12px;color:#e2e8f0;font:13px system-ui;box-shadow:0 4px 18px #0003}#sf-deploy-notice[hidden],#sf-deploy-refresh[hidden],#sf-deploy-spin[hidden]{display:none!important}#sf-deploy-refresh{background:#2563eb;color:white;padding:8px 12px;border-radius:7px;margin-top:8px}#sf-deploy-notice a{color:#93c5fd;text-decoration:underline}#sf-fetch-source:disabled::before,#btn-apply-patch[data-busy=true]::before{content:'';display:inline-block;width:14px;height:14px;border:2px solid #ffffff55;border-top-color:white;border-radius:50%;animation:sfMiniSpin .85s linear infinite;margin-right:8px;vertical-align:middle}
@@ -965,10 +969,11 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       }
 
       function persistProjectsToStorage() {
+        if(sfRecoveryMode)return Promise.resolve(false);
         ensureCoreFiles();
         const active = state.projects.find(p => p.id === state.activeProjectId);
         if(active) Object.assign(active,{html:state.html,css:state.css,js:state.js,assets:[...state.assets],files:{...state.files},folders:[...state.folders],updatedAt:Date.now()});
-        const snapshot = {projects:structuredClone(state.projects),activeId:state.activeProjectId};
+        const snapshot = {projects:state.projects.map(p=>({...p,files:{...p.files},folders:[...(p.folders||[])],assets:[...(p.assets||[])]})),activeId:state.activeProjectId};
         storageQueue=storageQueue.catch(()=>{}).then(async()=>{
           if(storageDB){await new Promise((resolve,reject)=>{const tx=storageDB.transaction('workspace','readwrite');tx.objectStore('workspace').put(snapshot,'current');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Storage aborted'));});}
           else {localStorage.setItem(STORAGE_KEYS.PROJECTS,JSON.stringify(snapshot.projects));localStorage.setItem(STORAGE_KEYS.ACTIVE_ID,snapshot.activeId);}
@@ -985,12 +990,13 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         ).join('');
       }
 
-      function loadProjectById(projectId, announce = false) {
+      function loadProjectById(projectId, announce = false, skipSave=false) {
         const project = state.projects.find(p => p.id === projectId) || state.projects[0];
         if (!project) return;
 
         if(state.activeProjectId && state.activeProjectId!==project.id && state.projects.some(p=>p.id===state.activeProjectId)){saveEditorBuffer();persistProjectsToStorage();}
         state.activeProjectId = project.id;
+        sfCanvasEnabled=false;
         pendingPatch=null; previewPage='index.html'; collapsedFolders.clear(); openTabs.clear();
         document.getElementById('file-storage-mode').textContent=directoryHandles.has(project.id)?'Local folder connected':'Browser workspace';
         state.html = project.html || '';
@@ -1012,9 +1018,9 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         renderFileTree();
         renderCanvas();
         syncCodeEditorFromState();
-        pushHistory();
+        pushHistory(false);
         runAiDesignAudit();
-        persistProjectsToStorage();
+        if(!skipSave)persistProjectsToStorage();
 
         if (announce) {
           showToast(`Switched to "${project.name}"`, 'info');
@@ -1070,10 +1076,11 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       }
 
       async function initMultiProjectStore() {
+        if(sfRecoveryMode){state.projects=[{id:generateProjectId(),name:'Recovery session — not saved',html:'',css:'',js:'',files:{},folders:[],assets:[]}];loadProjectById(state.projects[0].id,false,true);showToast('Recovery session: existing saved projects were not loaded or changed.','warning');return;}
         try {
           storageDB=await new Promise((resolve,reject)=>{const r=indexedDB.open('siteforge-workspace-v2',1);r.onupgradeneeded=()=>r.result.createObjectStore('workspace');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Database blocked'));});
           const stored=await new Promise((resolve,reject)=>{const r=storageDB.transaction('workspace').objectStore('workspace').get('current');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
-          if(stored?.projects?.length){state.projects=stored.projects;loadProjectById(stored.activeId);return;}
+          if(stored?.projects?.length){state.projects=stored.projects;loadProjectById(stored.activeId,false,true);return;}
         }catch(err){storageDB=null;showToast('IndexedDB unavailable; using browser local storage.','warning');}
         try {
           const rawProjects = localStorage.getItem(STORAGE_KEYS.PROJECTS);
@@ -1395,16 +1402,16 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       /* =========================================================================
          4. HISTORY (UNDO / REDO) & LOCAL STORAGE PERSISTENCE
       ========================================================================= */
-      function pushHistory() {
+      function pushHistory(save=true) {
         ensureCoreFiles();
-        const snapshot = JSON.stringify({html:state.html,css:state.css,js:state.js,files:state.files,folders:state.folders,assets:state.assets});
-        if (state.history[state.historyIndex] === snapshot) return;
-        state.history = state.history.slice(0, state.historyIndex + 1);
-        state.history.push(snapshot);
-        if (state.history.length > 40) state.history.shift();
-        state.historyIndex = state.history.length - 1;
-        updateHistoryButtons();
-        persistProjectsToStorage();
+        // Strings are immutable: snapshot the maps, not a serialized copy of every image.
+        const snapshot={html:state.html,css:state.css,js:state.js,files:{...state.files},folders:[...state.folders],assets:[...state.assets]};
+        const prev=state.history[state.historyIndex];
+        if(prev&&sfSameFiles(prev.files,snapshot.files)&&sfSameArray(prev.folders,snapshot.folders)&&sfSameArray(prev.assets,snapshot.assets))return;
+        state.history=state.history.slice(0,state.historyIndex+1);state.history.push(snapshot);
+        const limit=sfHeavyProject()?3:matchMedia('(max-width:1100px)').matches?12:40;
+        while(state.history.length>limit)state.history.shift();
+        state.historyIndex=state.history.length-1;updateHistoryButtons();if(save)persistProjectsToStorage();
       }
 
       function updateHistoryButtons() {
@@ -1415,8 +1422,8 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       function undo() {
         if (state.historyIndex <= 0) return;
         state.historyIndex--;
-        const snap = JSON.parse(state.history[state.historyIndex]);
-        state.files=snap.files||{}; state.folders=snap.folders||[]; state.assets=snap.assets||state.assets;
+        const snap=state.history[state.historyIndex];
+        state.files={...snap.files};state.folders=[...snap.folders];state.assets=[...snap.assets];
         state.activeFilePath=Object.hasOwn(state.files,state.activeFilePath)?state.activeFilePath:'index.html';
         state.html = snap.html;
         state.css = snap.css;
@@ -1433,8 +1440,8 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       function redo() {
         if (state.historyIndex >= state.history.length - 1) return;
         state.historyIndex++;
-        const snap = JSON.parse(state.history[state.historyIndex]);
-        state.files=snap.files||{}; state.folders=snap.folders||[]; state.assets=snap.assets||state.assets;
+        const snap=state.history[state.historyIndex];
+        state.files={...snap.files};state.folders=[...snap.folders];state.assets=[...snap.assets];
         state.activeFilePath=Object.hasOwn(state.files,state.activeFilePath)?state.activeFilePath:'index.html';
         state.html = snap.html;
         state.css = snap.css;
@@ -1462,6 +1469,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       }
 
       function serializeCanvasBody() {
+        if(sfCanvasPaused)return;
         const doc = iframe.contentDocument;
         if (!doc || !doc.body) return;
         const clone = doc.body.cloneNode(true);
@@ -1480,9 +1488,32 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         buildLayersTree();
       }
 
+      // Mobile memory guard: never load a large visual project automatically.
+      const sfRecoveryMode=new URLSearchParams(location.search).get('sf_recovery')==='1';
+      const sfPreviewLimit=12*1024*1024;
+      let sfCanvasEnabled=false,sfCanvasPaused=true;
+      function sfProjectUnits(files=state.files){let n=0;for(const c of Object.values(files))if(typeof c==='string')n+=c.length;return n;}
+      function sfHeavyProject(){return sfProjectUnits()>sfPreviewLimit;}
+      function sfSameFiles(a,b){if(!a||!b)return false;const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&a[k]===b[k]);}
+      function sfSameArray(a,b){return !!a&&!!b&&a.length===b.length&&a.every((v,i)=>v===b[i]);}
+      function sfShowPausedCanvas(doc){
+        sfCanvasPaused=true;state.selectedUid=null;
+        const heavy=sfHeavyProject();const wrap=document.getElementById('preview-wrapper');
+        let notice=document.getElementById('sf-canvas-paused');
+        if(!notice){notice=document.createElement('div');notice.id='sf-canvas-paused';notice.style.cssText='padding:20px;background:#14171c;color:#e2e8f0;text-align:center;flex:1;display:grid;align-content:center;gap:12px;font:14px system-ui';wrap.prepend(notice);}
+        iframe.style.setProperty('display','none','important');notice.style.display='grid';notice.replaceChildren();
+        const heading=document.createElement('strong');heading.textContent=heavy?'Large project — visual canvas paused':'Mobile safe mode';notice.append(heading);
+        const msg=document.createElement('p');msg.textContent=heavy?'This project is too large for a safe embedded preview. Files, Code and patches are still available. Use the published website to test images and JavaScript.':'The visual canvas is off until you need it. Files and Code remain available.';notice.append(msg);
+        if(!heavy&&!sfRecoveryMode){const button=document.createElement('button');button.textContent='Load visual canvas';button.style.cssText='background:#2563eb;color:white;border-radius:8px;padding:12px';button.onclick=()=>{sfCanvasEnabled=true;renderCanvas();};notice.append(button);}
+        if(doc&&doc.body&&doc.body.childNodes.length){doc.open();doc.write('<!doctype html><html><body></body></html>');doc.close();}
+        document.getElementById('layers-tree').textContent='Visual canvas paused.';updateInspectorUI();
+      }
       function renderCanvas() {
         const doc = iframe.contentDocument;
         if (!doc) return;
+        if(sfRecoveryMode||sfHeavyProject()||(matchMedia('(max-width:1100px)').matches&&!sfCanvasEnabled)){sfShowPausedCanvas(doc);return;}
+        sfCanvasPaused=false;iframe.style.removeProperty('display');
+        const pausedNotice=document.getElementById('sf-canvas-paused');if(pausedNotice)pausedNotice.style.display='none';
 
         const builderInjectedStyles = `
           <style id="sf-builder-overlay-css">
@@ -1692,6 +1723,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       }
 
       function insertBlockHtml(blockHtml, referenceEl = null) {
+        if(sfCanvasPaused){showToast('Visual canvas is paused. Edit in Code or load the canvas first.','warning');return;}
         const doc = iframe.contentDocument;
         if (!doc) return;
         const temp = doc.createElement('div');
@@ -2060,12 +2092,12 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       function renderAssetsGallery() {
         const gallery = document.getElementById('assets-gallery');
         gallery.innerHTML = '';
-        state.assets.forEach((url) => {
+        state.assets.slice(0,80).forEach((url) => {
           const item = document.createElement('div');
           item.draggable = true;
           item.className = 'group relative aspect-video bg-studio-bg rounded-lg border border-studio-border overflow-hidden cursor-pointer hover:border-blue-500 transition';
           item.innerHTML = `
-            <img src="${url}" alt="Asset thumbnail" class="w-full h-full object-cover" />
+            <img src="${escapeAttr(url)}" loading="lazy" decoding="async" alt="Asset thumbnail" class="w-full h-full object-cover" />
             <div class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
               <span class="text-[10px] font-semibold bg-blue-600 text-white px-2 py-0.5 rounded">Apply / Insert</span>
             </div>
@@ -2121,9 +2153,9 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
 
       function runAiDesignAudit() {
         const resultsBox = document.getElementById('ai-audit-results');
+        if(sfHeavyProject()||state.html.length>1000000){resultsBox.textContent='Automatic design audit paused for this large project.';return;}
         const findings = [];
-        const temp = document.createElement('div');
-        temp.innerHTML = state.html;
+        const temp=new DOMParser().parseFromString(state.html,'text/html');
 
         const imgsWithoutAlt = Array.from(temp.querySelectorAll('img')).filter(img => !img.getAttribute('alt') || img.getAttribute('alt').trim() === '');
         if (imgsWithoutAlt.length > 0) {
@@ -2153,6 +2185,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
 
       function executeAiAction(action) {
         if (action === 'fix-a11y') {
+          if(sfCanvasPaused){showToast('Load the visual canvas before using this action.','warning');return;}
           const doc = iframe.contentDocument;
           let fixed = 0;
           doc.querySelectorAll('img').forEach((img, idx) => {
@@ -2375,7 +2408,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         else{folders=projectFolders(files,folders);for(const p of CORE_PATHS)if(!Object.hasOwn(files,p))throw new Error('Missing core file: '+p);}
         const changedPaths = [...new Set([...Object.keys(originalFiles), ...Object.keys(files)])].filter(path => originalFiles[path] !== files[path]);
         const changes = changedPaths.map(path => ({ path, before: originalFiles[path] === undefined ? null : String(originalFiles[path]).length, after: files[path] === undefined ? null : String(files[path]).length }));
-        return {target,files,folders,plan,operations,changes,originalFiles,projectId:state.activeProjectId,baseline:JSON.stringify([state.files,state.folders]),raw:document.getElementById("patch-json-input").value,source:studioSourceText};
+        return {target,files,folders,plan,operations,changes,originalFiles,projectId:state.activeProjectId,baseline:target==='project'?{files:{...state.files},folders:[...state.folders]}:null,raw:document.getElementById("patch-json-input").value,source:studioSourceText};
       }
 
       function previewPatch() {
@@ -2386,10 +2419,10 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           saveEditorBuffer();
           pendingPatch=buildPatchPlan(target,ops);
           const sfSyntaxWarnings=[];for(const c of pendingPatch.changes){if(!/\.js$/i.test(c.path)||c.after===null)continue;const code=pendingPatch.files[c.path];if(typeof code!=='string'||/^\s*(?:import|export)\s/m.test(code))continue;try{new Function(code);}catch(e){sfSyntaxWarnings.push(c.path+': '+e.message);}}
-          if(sfSyntaxWarnings.length){invalidatePatch('Possible JavaScript syntax error: '+sfSyntaxWarnings.join('; '));return;}
+          if(sfSyntaxWarnings.length)throw new Error('Possible JavaScript syntax error: '+sfSyntaxWarnings.join('; '));
           const preview=document.getElementById('patch-preview');
           preview.innerHTML=`<div class="font-semibold text-emerald-300 mb-2">Validation passed — ${pendingPatch.plan.length} operation(s)</div><ul class="list-disc pl-5 space-y-1">${pendingPatch.plan.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul><div class="mt-3 pt-2 border-t border-studio-border"><div class="font-semibold text-slate-200 mb-1">File impact</div>${pendingPatch.changes.map(c=>`<div class="text-[10px] text-slate-400">${escapeHtml(c.path)}: ${c.before===null?'new':c.before.toLocaleString()+' chars'} → ${c.after===null?'deleted':c.after.toLocaleString()+' chars'}</div>`).join('') || '<div class="text-[10px] text-studio-muted">No file contents changed.</div>'}</div><p class="mt-2 text-studio-muted">${target==='studio'?'Apply Patch publishes index.html to GitHub after confirmation. GitHub Pages deployment may take a few minutes.':'Changes are staged in memory. Applying will save them to this project and refresh the canvas.'}</p>`;
-          for(const c of pendingPatch.changes){const d=document.createElement('details');const title=document.createElement('summary');title.textContent='Diff: '+c.path;d.append(title);const pre=document.createElement('pre');pre.className='whitespace-pre-wrap break-all max-h-72 overflow-auto text-[10px]';pre.textContent=diffText(pendingPatch.originalFiles[c.path],pendingPatch.files[c.path]);d.append(pre);preview.append(d);}
+          for(const c of pendingPatch.changes){const d=document.createElement('details');const title=document.createElement('summary');title.textContent='Diff: '+c.path;d.append(title);const pre=document.createElement('pre');pre.className='whitespace-pre-wrap break-all max-h-72 overflow-auto text-[10px]';const before=pendingPatch.originalFiles[c.path],after=pendingPatch.files[c.path];d.addEventListener('toggle',()=>{if(d.open&&!pre.dataset.loaded){pre.dataset.loaded='1';pre.textContent=(before?.length||0)+(after?.length||0)>2000000?'Diff too large for mobile. Review this file separately.':diffText(before,after);}});d.append(pre);preview.append(d);}
           document.getElementById('btn-download-studio-patch').disabled=false;
           document.getElementById('btn-apply-patch').disabled=!pendingPatch.changes.length||(target==='studio'&&(!!sfDeploy||sfPublishing||sfDeployReady)); document.getElementById('btn-apply-patch').textContent=target==='studio'?'Apply Patch · Publish':'Apply Patch';
           document.getElementById('btn-download-studio-patch').classList.toggle('hidden',target!=='studio');
@@ -2461,14 +2494,16 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         }catch(err){document.getElementById('patch-preview').textContent='Publish failed: '+err.message;showToast(err.message,'error');}
         finally{if(!document.getElementById('sf-token-remember').checked)tokenInput.value='';sfPublishing=false;delete btn.dataset.busy;btn.textContent='Apply Patch · Publish';sfDeployUI();if(sfDeploy)sfCheckDeploy();}
       }
-      function applyPatch() {
+      async function applyPatch() {
         if(document.getElementById('patch-target').value==='studio'&&(sfDeploy||sfPublishing||sfDeployReady)){showToast('Wait for the current deployment and refresh.','warning');return;}
         if(document.getElementById('patch-target').value==='studio'){sfPublishStudio();return;}
         if(!validPending('project'))return;
         const plan=pendingPatch;commitFS(plan.files,plan.folders);runAiDesignAudit();
-        pendingPatch=null; document.getElementById('btn-apply-patch').disabled=true;
-        document.getElementById('patch-preview').innerHTML='<span class="text-emerald-300">Patch applied and saved to the active project.</span>';
-        showToast('AI patch applied successfully', 'success');
+        pendingPatch=null;document.getElementById('btn-apply-patch').disabled=true;
+        const preview=document.getElementById('patch-preview');preview.textContent='Saving project…';
+        const saved=await storageQueue;
+        preview.textContent=saved===true?'Patch applied and saved to the active project.':'Patch applied in memory only. Save was not confirmed; export a backup before closing.';
+        showToast(preview.textContent,saved===true?'success':'warning');
       }
 
       function downloadPatchedStudio() {
@@ -2563,6 +2598,8 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       }
       async function commitTreeImport(batch,parent,mode="merge",projectId=state.activeProjectId){
         if(!batch.files.length&&!batch.folders.length){showToast('Folder is empty','warning');return false;}
+        const bytesToImport=batch.files.reduce((n,item)=>n+(item.file?.size||0),0);
+        if(bytesToImport>32*1024*1024&&matchMedia('(max-width:1100px)').matches){throw new Error('Mobile import limit: 32 MiB per batch. Import code and data first; keep large photo folders in GitHub.');}
         const prepared=[];
         for(const {file,path} of batch.files){
           const bytes=new Uint8Array(await file.arrayBuffer());
@@ -2609,7 +2646,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         commitFS(next,folders);showToast((copy?'Duplicated':'Moved')+' to '+dest,'success');
       }
       function invalidatePatch(){pendingPatch=null;document.getElementById('btn-apply-patch').disabled=true;document.getElementById('btn-download-studio-patch').disabled=true;}
-      function validPending(target){saveEditorBuffer();if(!pendingPatch||pendingPatch.target!==target||pendingPatch.raw!==document.getElementById('patch-json-input').value||document.getElementById('patch-target').value!==target||(target==='project'&&(pendingPatch.projectId!==state.activeProjectId||pendingPatch.baseline!==JSON.stringify([state.files,state.folders])))||(target==='studio'&&pendingPatch.source!==studioSourceText)){invalidatePatch();showToast('Patch is no longer current. Validate again.','warning');return false;}return true;}
+      function validPending(target){saveEditorBuffer();if(!pendingPatch||pendingPatch.target!==target||pendingPatch.raw!==document.getElementById('patch-json-input').value||document.getElementById('patch-target').value!==target||(target==='project'&&(pendingPatch.projectId!==state.activeProjectId||(!sfSameFiles(pendingPatch.baseline?.files,state.files)||!sfSameArray(pendingPatch.baseline?.folders,state.folders))))||(target==='studio'&&pendingPatch.source!==studioSourceText)){invalidatePatch();showToast('Patch is no longer current. Validate again.','warning');return false;}return true;}
       function validateStudio(source){const doc=new DOMParser().parseFromString(source,'text/html');if(!/<\/html\s*>\s*$/i.test(source)||!doc.getElementById('canvas-frame')||!doc.getElementById('ai-patch-modal'))throw new Error('Studio HTML structure is incomplete');for(const script of doc.querySelectorAll('script:not([src])')){if(!script.type||/^(text|application)\/javascript$/.test(script.type))try{new Function(script.textContent);}catch(e){throw new Error('Studio JavaScript syntax: '+e.message);}}}
       function diffText(before='',after=''){if(isBinary(before)||isBinary(after))return 'Binary file changed';const a=String(before).split('\n'),b=String(after).split('\n');let start=0;while(start<a.length&&start<b.length&&a[start]===b[start])start++;let end=0;while(end<a.length-start&&end<b.length-start&&a[a.length-1-end]===b[b.length-1-end])end++;return ['@@ line '+(start+1)+' @@',...a.slice(Math.max(0,start-3),start).map(x=>'  '+x),...a.slice(start,a.length-end).map(x=>'- '+x),...b.slice(start,b.length-end).map(x=>'+ '+x),...b.slice(b.length-end,b.length-end+3).map(x=>'  '+x)].join('\n').slice(0,80000);}
       let lastSearchResult=null;
@@ -2661,14 +2698,18 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           // Import maps allow straightforward relative ES module imports (including nested modules).
           const modules={};for(const [p,c] of Object.entries(state.files))if(/\.(m?js)$/i.test(p)&&!isBinary(c)){const rewritten=c.replace(/((?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"])(\.{1,2}\/[^'"]+)(['"])/g,(m,a,u,b)=>{const resolved=virtualPath(u,p);return resolved&&Object.hasOwn(state.files,resolved)?a+'sf-module:'+resolved+b:m;});modules['sf-module:'+p]=dataFor(p,rewritten);}
           const map=d.createElement('script');map.type='importmap';map.textContent=JSON.stringify({imports:modules}).replace(/</g,'\\u003c');d.head.prepend(map);
-          for(const script of d.querySelectorAll('script[type="module"]')){const src=script.getAttribute('src');if(src){const p=Object.keys(state.files).find(p=>dataFor(p,state.files[p])===src);if(p&&modules['sf-module:'+p]){script.removeAttribute('src');script.textContent='import '+JSON.stringify('sf-module:'+p)+';';}}else script.textContent=script.textContent.replace(/((?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"])(\.{1,2}\/[^'"]+)(['"])/g,(m,a,u,b)=>{const p=virtualPath(u,path);return p&&modules['sf-module:'+p]?a+'sf-module:'+p+b:m;});}
+          for(const script of d.querySelectorAll('script[type="module"]')){const src=script.getAttribute('src');if(src){const p=Object.keys(modules).map(k=>k.slice('sf-module:'.length)).find(p=>dataFor(p,state.files[p])===src);if(p&&modules['sf-module:'+p]){script.removeAttribute('src');script.textContent='import '+JSON.stringify('sf-module:'+p)+';';}}else script.textContent=script.textContent.replace(/((?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"])(\.{1,2}\/[^'"]+)(['"])/g,(m,a,u,b)=>{const p=virtualPath(u,path);return p&&modules['sf-module:'+p]?a+'sf-module:'+p+b:m;});}
         }
         return d;
       }
       function refreshInteractivePreview(path='index.html'){
-        let mode=document.getElementById('sf-preview-mode');if(!mode){mode=document.createElement('select');mode.id='sf-preview-mode';mode.setAttribute('aria-label','Preview mode');mode.style.cssText='background:#14171c;color:#e2e8f0;padding:8px';mode.add(new Option('Lite preview (HTML/CSS)','lite'));mode.add(new Option('Smart preview (JavaScript)','smart'));mode.add(new Option('Interactive preview','full'));mode.value=matchMedia('(max-width:1100px)').matches?'smart':'full';document.getElementById('modal-preview-frame').before(mode);mode.onchange=()=>refreshInteractivePreview(previewPage);}
+        let mode=document.getElementById('sf-preview-mode');if(!mode){mode=document.createElement('select');mode.id='sf-preview-mode';mode.setAttribute('aria-label','Preview mode');mode.style.cssText='background:#14171c;color:#e2e8f0;padding:8px';mode.add(new Option('Lite preview (HTML/CSS)','lite'));mode.add(new Option('Smart preview (JavaScript)','smart'));mode.add(new Option('Interactive preview','full'));mode.value=matchMedia('(max-width:1100px)').matches?'lite':'full';document.getElementById('modal-preview-frame').before(mode);mode.onchange=()=>refreshInteractivePreview(previewPage);}
         if(!Object.hasOwn(state.files,path)||!/\.html?$/i.test(path))return;
-        previewPage=path;const frame=document.getElementById('modal-preview-frame');let indicator=document.getElementById('sf-preview-loading');if(!indicator){indicator=document.createElement('span');indicator.id='sf-preview-loading';indicator.className='sf-mini-spin';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading preview');frame.before(indicator);}indicator.hidden=false;frame.addEventListener('load',()=>{indicator.hidden=true;},{once:true});setTimeout(()=>{indicator.hidden=true;},20000);sfDiagnosticPanel(frame,mode.value);const lite=mode?.value==='lite';const doc=previewDocument(path,lite);if(lite){for(const el of doc.querySelectorAll('script,iframe,object,embed,video,audio'))el.remove();for(const el of doc.querySelectorAll('img'))el.loading='lazy';}frame.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
+        previewPage=path;const frame=document.getElementById('modal-preview-frame');
+        if(sfHeavyProject()||sfRecoveryMode){
+          frame.srcdoc='';sfDiagnosticPanel(frame,'lite');document.getElementById('sf-diagnostic-log').textContent='Embedded preview paused: large project or recovery session. Use the published website for full testing. No files were changed.';document.getElementById('sf-diagnostics').open=true;return;
+        }
+        let indicator=document.getElementById('sf-preview-loading');if(!indicator){indicator=document.createElement('span');indicator.id='sf-preview-loading';indicator.className='sf-mini-spin';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading preview');frame.before(indicator);}indicator.hidden=false;frame.addEventListener('load',()=>{indicator.hidden=true;},{once:true});setTimeout(()=>{indicator.hidden=true;},20000);sfDiagnosticPanel(frame,mode.value);const lite=mode?.value==='lite';const doc=previewDocument(path,lite);if(lite){for(const el of doc.querySelectorAll('script,iframe,object,embed,video,audio'))el.remove();for(const el of doc.querySelectorAll('img'))el.loading='lazy';}frame.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
         const select=document.getElementById('preview-page-select');select.replaceChildren();for(const p of Object.keys(state.files).filter(p=>/\.html?$/i.test(p))){const opt=document.createElement('option');opt.value=p;opt.textContent=p;opt.selected=p===path;select.append(opt);}
       }
 
@@ -3117,6 +3158,8 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
 
 
       function initMobileWorkspace(){
+        if(sfRecoveryMode){const label=document.createElement('div');label.style.cssText='position:fixed;bottom:80px;left:8px;right:8px;z-index:40;background:#14171c;color:#fbbf24;padding:8px;border:1px solid #92400e;font:12px system-ui;pointer-events:none';label.textContent='Recovery mode: saved workspace untouched; project changes are temporary.';document.body.append(label);}
+
         const mq=matchMedia('(max-width:1100px)'), nav=document.getElementById('mobile-nav');
         let view='canvas';
         function show(next){

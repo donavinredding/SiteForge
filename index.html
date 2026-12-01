@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SiteForge Studio — Pure Vanilla Web Builder & Code IDE</title>
+  <style id="sf-startup-css">
+html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Loading…';position:fixed;inset:0;display:grid;place-items:center;color:#e2e8f0;font:600 20px system-ui;background:#0d0f12}html{background:#0d0f12;color:#e2e8f0}html.sf-booting body>*:not(#sf-startup){visibility:hidden!important}#sf-startup{position:fixed;inset:0;z-index:2147483647;background:#0d0f12;color:#e2e8f0;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}#sf-startup[hidden]{display:none!important}#sf-startup .sf-boot-logo{display:grid;grid-template-columns:repeat(2,14px);gap:5px;background:#2563eb;padding:15px;border-radius:15px;width:max-content;margin:0 auto 24px}#sf-startup .sf-boot-logo i{width:14px;height:14px;border:2px solid white;border-radius:4px;box-sizing:border-box}#sf-startup h1{font-size:25px;margin:0 0 8px}#sf-startup p{color:#94a3b8;margin:10px 0}#sf-startup .sf-boot-track{width:min(240px,65vw);height:4px;background:#283344;border-radius:8px;overflow:hidden;margin:24px auto}#sf-startup .sf-boot-track i{display:block;width:35%;height:100%;background:#60a5fa;border-radius:8px;animation:sfBootSlide 1.2s ease-in-out infinite} @keyframes sfBootSlide{from{transform:translateX(-100%)}to{transform:translateX(290%)}}@media(prefers-reduced-motion:reduce){#sf-startup .sf-boot-track i{animation:none;width:100%}}#sf-startup button{background:#2563eb;color:white;border:0;border-radius:8px;padding:12px 18px;font:inherit}#sf-startup button[hidden]{display:none!important}
+</style>
+<script>document.documentElement.classList.add('sf-booting');window.sfBootStart=Date.now();window.sfBootFail=function(message){const p=document.getElementById('sf-startup-message'),b=document.getElementById('sf-startup-retry');if(p)p.textContent=message;if(b)b.hidden=false;};window.sfBootReady=function(){clearTimeout(window.sfBootTimer);document.documentElement.classList.remove('sf-booting');const e=document.getElementById('sf-startup');if(e)e.hidden=true;};window.sfBootTimer=setTimeout(()=>window.sfBootFail('Still loading. You can wait or retry.'),15000);</script>
   <!-- Tailwind CSS for Studio Chrome UI -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- JSZip for Real Client-Side ZIP Bundle Export -->
@@ -248,6 +252,7 @@
 </style>
 </head>
 <body class="h-screen w-screen flex flex-col font-sans text-xs antialiased">
+<div id="sf-startup" role="status" aria-live="polite"><div><div class="sf-boot-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h1>SiteForge Studio</h1><p id="sf-startup-message">Preparing your workspace…</p><div class="sf-boot-track" aria-hidden="true"><i></i></div><button id="sf-startup-retry" hidden onclick="location.reload()">Retry loading</button></div></div>
 
   <!-- ==================== 1. TOP STUDIO TOOLBAR ==================== -->
   <header class="h-12 bg-studio-panel border-b border-studio-border px-3 flex items-center justify-between gap-2 shrink-0 z-30">
@@ -3049,7 +3054,7 @@
         function resize(){if(mq.matches)show(view);else {delete document.body.dataset.mobileView;tools.hidden=true;}}
         mq.addEventListener('change',resize);resize();
       }
-      window.addEventListener('DOMContentLoaded', async()=>{await init();initMobileWorkspace();sfInitStorageMeter();});
+      window.addEventListener('DOMContentLoaded', async()=>{try{await init();initMobileWorkspace();sfInitStorageMeter();if(typeof window.tailwind==='undefined'){window.sfBootFail('Styles failed to load. Check your connection and retry.');return;}requestAnimationFrame(()=>requestAnimationFrame(()=>window.sfBootReady()));}catch(err){console.error('SiteForge startup failed',err);window.sfBootFail('Workspace could not start. Retry loading.');}});
     })();
   </script>
 </body>

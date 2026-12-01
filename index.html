@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 
   <script>
-    tailwind.config = {
+    if (window.tailwind) tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
@@ -40,6 +40,15 @@
   </script>
 
   <style>
+    /* Critical shell rules: remain effective if the CDN is delayed. */
+    .hidden, [hidden] { display: none !important; }
+    body { margin: 0; font-family: system-ui, sans-serif; }
+    button, select, input, textarea { font: inherit; }
+    button { touch-action: manipulation; }
+    @media (max-width:1100px) {
+      .sf-modal-backdrop { backdrop-filter: none !important; }
+      #preview-wrapper { transition: none !important; }
+    }
     /* Custom Studio Scrollbars */
     ::-webkit-scrollbar {
       width: 6px;
@@ -833,10 +842,10 @@
       <div class="p-3 space-y-2 overflow-y-auto">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <label class="text-[10px] text-studio-muted">Patch destination<select id="patch-target" class="block mt-1 w-full bg-studio-bg border border-studio-border rounded-md px-2 py-2 text-xs text-white"><option value="project">Active Website Project</option><option value="studio">SiteForge Studio source (imported HTML)</option></select></label>
-          <div id="studio-source-import-wrap" class="hidden"><label class="text-[10px] text-studio-muted">Import the SiteForge HTML you want to patch<input id="studio-source-file" type="file" accept=".html,.htm,text/html" class="block mt-1 w-full text-[10px] text-slate-300"/></label><div id="studio-source-status" class="text-[10px] text-amber-300 mt-1">No SiteForge source loaded yet.</div><button type="button" id="sf-fetch-source" class="mt-2 px-3 py-2 rounded bg-blue-600 text-white">Load published SiteForge</button></div>
+          <div id="studio-source-import-wrap" class="hidden"><label class="text-[10px] text-studio-muted">Import the SiteForge HTML you want to patch<input id="studio-source-file" type="file" accept=".html,.htm,text/html" class="block mt-1 w-full text-[10px] text-slate-300"/></label><div id="studio-source-status" class="text-[10px] text-amber-300 mt-1">No SiteForge source imported yet.</div></div>
         </div>
         <div class="text-[10px] text-studio-muted">For Studio patches, import the SiteForge HTML first and use path <code>SiteForge.html</code>. Supported JSON operations: <code>replace_file</code>, <code>create_file</code>, <code>replace_text</code>, <code>append_text</code>, <code>delete_file</code>, <code>rename_file</code>, <code>move_file</code>, <code>create_folder</code>, <code>delete_folder</code>. A simple <code>{"files":{"path":"contents"}}</code> object is also accepted.</div>
-        <label class="block text-xs">Import JSON patch <input id="sf-patch-file" type="file" accept=".json,application/json,.txt" class="block mt-1 w-full" /></label><textarea id="patch-json-input" class="sf-code w-full h-52 bg-[#0b0d10] border border-studio-border rounded-md p-3 text-[11px] leading-5 text-slate-200 resize-y" placeholder='{"operations":[{"type":"replace_text","path":"styles.css","search":"body {","replace":"body {
+        <textarea id="patch-json-input" class="sf-code w-full h-52 bg-[#0b0d10] border border-studio-border rounded-md p-3 text-[11px] leading-5 text-slate-200 resize-y" placeholder='{"operations":[{"type":"replace_text","path":"styles.css","search":"body {","replace":"body {
   margin: 0;"}]}'></textarea>
         <div class="flex flex-wrap gap-2"><button id="btn-preview-patch" class="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs">Validate & Preview</button><button id="btn-apply-patch" disabled class="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs">Apply Patch</button><button id="btn-download-studio-patch" class="hidden px-3 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white text-xs">Download patched SiteForge</button></div>
         <div id="patch-preview" class="bg-studio-bg border border-studio-border rounded-md p-3 text-[11px] text-slate-300 min-h-16">Patch preview will appear here. Nothing changes until you click Apply Patch.</div>
@@ -1454,7 +1463,7 @@
 
       function serializeCanvasBody() {
         const doc = iframe.contentDocument;
-        if (!doc || !doc.body) return;
+        if (!doc || !doc.body || doc.getElementById("sf-lite-placeholder")) return;
         const clone = doc.body.cloneNode(true);
         const bar = clone.querySelector('#sf-floating-bar');
         if (bar) bar.remove();
@@ -1471,8 +1480,16 @@
         buildLayersTree();
       }
 
+      let sfMobileCanvasEnabled = false;
       function renderCanvas() {
         const doc = iframe.contentDocument;
+        if (matchMedia('(max-width:1100px)').matches && !sfMobileCanvasEnabled) {
+          if (doc && !doc.getElementById('sf-lite-placeholder')) {
+            doc.open(); doc.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#14171c;color:#e2e8f0;font:16px system-ui;padding:24px"><div id="sf-lite-placeholder"><h2>Mobile Lite Mode</h2><p>Use Files or Code to edit without loading the visual canvas.</p><button id="sf-load-canvas" style="padding:12px">Load visual canvas</button></div></body>'); doc.close();
+            doc.getElementById('sf-load-canvas').onclick = () => { sfMobileCanvasEnabled=true; renderCanvas(); };
+          }
+          return;
+        }
         if (!doc) return;
 
         const builderInjectedStyles = `
@@ -2014,10 +2031,13 @@
         const doc = iframe.contentDocument;
         if (!doc || !doc.body) return;
         treeContainer.innerHTML = '';
-
+        if (doc.getElementById('sf-lite-placeholder')) return;
+        let layerCount=0;
+        const layerLimit=matchMedia('(max-width:1100px)').matches?350:3000;
         function walk(node, depth = 0) {
           Array.from(node.children).forEach(child => {
             if (child.id === 'sf-floating-bar' || child.tagName === 'SCRIPT' || child.tagName === 'STYLE') return;
+            if (++layerCount > layerLimit) return;
             const uid = child.dataset.sfUid;
             const isSelected = uid === state.selectedUid;
 
@@ -2046,6 +2066,7 @@
         }
 
         walk(doc.body, 0);
+        if(layerCount>layerLimit){const note=document.createElement('p');note.textContent='Layer list limited for performance. Use Code for remaining elements.';treeContainer.append(note);}
       }
 
       function renderAssetsGallery() {
@@ -2113,8 +2134,8 @@
       function runAiDesignAudit() {
         const resultsBox = document.getElementById('ai-audit-results');
         const findings = [];
-        const temp = document.createElement('div');
-        temp.innerHTML = state.html;
+        if(matchMedia('(max-width:1100px)').matches && state.html.length>100000){resultsBox.textContent='Automatic design audit paused for large projects on mobile.';return;}
+        const temp = new DOMParser().parseFromString(state.html,'text/html');
 
         const imgsWithoutAlt = Array.from(temp.querySelectorAll('img')).filter(img => !img.getAttribute('alt') || img.getAttribute('alt').trim() === '');
         if (imgsWithoutAlt.length > 0) {
@@ -2396,8 +2417,8 @@
 
       function downloadPatchedStudio() {
         if(!validPending('studio'))return;
-        const blob=new Blob([pendingPatch.files['SiteForge.html']],{type:'text/html'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='index.html'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
-        showToast('Downloaded index.html. Replace the GitHub Pages source after reviewing it.', 'success');
+        const blob=new Blob([pendingPatch.files['SiteForge.html']],{type:'text/html'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='siteforge-studio-patched.html'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+        showToast('Downloaded patched SiteForge HTML. Open it to use the updated Studio.', 'success');
       }
 
       async function readDirectory(handle, prefix='') {
@@ -2648,38 +2669,7 @@
         document.getElementById('studio-source-file').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;studioSourceText=await file.text();document.getElementById('studio-source-status').textContent=`Imported ${file.name} (${studioSourceText.length.toLocaleString()} characters)`;document.getElementById('studio-source-status').className='text-[10px] text-emerald-300 mt-1';});
         document.getElementById('patch-json-input').addEventListener('input',invalidatePatch);
         document.getElementById('studio-source-file').addEventListener('change',invalidatePatch);
-        const sourceButton=document.getElementById('sf-fetch-source');
-        let sourceGeneration=0;
-        document.getElementById('studio-source-file').addEventListener('change',()=>{sourceGeneration++;});
-        async function loadPublishedSource(){
-          const generation=++sourceGeneration;
-          const status=document.getElementById('studio-source-status');
-          sourceButton.disabled=true; status.textContent='Loading published source…';
-          try {
-            if(!/^https?:$/.test(location.protocol))throw new Error('Open the published GitHub Pages website first.');
-            const url=new URL(location.href);url.hash='';url.search='';
-            if(!url.pathname.endsWith('.html'))url.pathname=url.pathname.replace(/\/?$/,'/')+'index.html';
-            const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(20000)});
-            if(!response.ok)throw new Error('HTTP '+response.status);
-            const source=await response.text();
-            if(!source.includes('id="patch-json-input"')||!source.includes('function buildPatchPlan('))throw new Error('Response is not recognized as SiteForge source.');
-            if(generation!==sourceGeneration)return false;
-            studioSourceText=source;invalidatePatch();status.textContent='Published source loaded ('+source.length.toLocaleString()+' characters).';return true;
-          }catch(err){if(generation===sourceGeneration){status.textContent='Source load failed: '+err.message+'. Import HTML manually instead.';}return false;}
-          finally{sourceButton.disabled=false;}
-        }
-        sourceButton.addEventListener('click',loadPublishedSource);
-        document.getElementById('sf-patch-file').addEventListener('change',async e=>{
-          try{const file=e.target.files[0];if(!file)return;const raw=await file.text();const operations=parsePatchPayload(raw);if(!operations.length)throw new Error('Empty patch');
-          document.getElementById('patch-json-input').value=raw;invalidatePatch();
-          if(operations.every(op=>op.path==='SiteForge.html')){const target=document.getElementById('patch-target');target.value='studio';target.dispatchEvent(new Event('change'));}
-          showToast('Patch imported. Review before applying.','success');
-          }catch(err){showToast('Patch import failed: '+err.message,'error');}finally{e.target.value='';}
-        });
-        document.getElementById('btn-preview-patch').addEventListener('click',async()=>{
-          if(document.getElementById('patch-target').value==='studio'&&!studioSourceText){if(!await loadPublishedSource())return;}
-          previewPatch();
-        });
+        document.getElementById('btn-preview-patch').addEventListener('click',previewPatch);
         document.getElementById('btn-apply-patch').addEventListener('click',applyPatch);
         document.getElementById('btn-download-studio-patch').addEventListener('click',downloadPatchedStudio);
         document.querySelectorAll('[data-close-modal]').forEach(btn=>btn.addEventListener('click',()=>closeModal(btn.dataset.closeModal)));
@@ -2941,7 +2931,13 @@
           const modal = document.getElementById('preview-modal');
           const mFrame = document.getElementById('modal-preview-frame');
           modal.classList.remove('hidden');
-          saveEditorBuffer();refreshInteractivePreview(previewPage);
+          saveEditorBuffer();
+          if(matchMedia('(max-width:1100px)').matches){
+            const total=Object.values(state.files).reduce((n,v)=>n+String(v).length,0);
+            if(total>4*1024*1024){document.getElementById('preview-modal').classList.add('hidden');showToast('Project too large for mobile interactive preview. Use Files or Code, or test the published site.','warning');return;}
+            if(!confirm('Interactive preview runs your website scripts and may be slow. Continue?')){document.getElementById('preview-modal').classList.add('hidden');return;}
+          }
+          refreshInteractivePreview(previewPage);
         });
         document.getElementById('preview-page-select').onchange=e=>refreshInteractivePreview(e.target.value);
         window.addEventListener('message',e=>{const f=document.getElementById('modal-preview-frame');if(e.source===f.contentWindow&&typeof e.data?.siteforgePage==='string'&&Object.hasOwn(state.files,e.data.siteforgePage))refreshInteractivePreview(e.data.siteforgePage);});
@@ -3049,7 +3045,11 @@
         function resize(){if(mq.matches)show(view);else {delete document.body.dataset.mobileView;tools.hidden=true;}}
         mq.addEventListener('change',resize);resize();
       }
-      window.addEventListener('DOMContentLoaded', async()=>{await init();initMobileWorkspace();sfInitStorageMeter();});
+      window.addEventListener('DOMContentLoaded', async()=>{
+        try { await init(); initMobileWorkspace(); }
+        catch(err){console.error('SiteForge initialization failed',err);showToast('Startup failed: '+err.message+'. Reload without clearing your data.','error');}
+        finally { try {sfInitStorageMeter();} catch(err){console.error(err);} }
+      });
     })();
   </script>
 </body>

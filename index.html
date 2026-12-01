@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 
   <script>
-    tailwind.config = {
+    if (window.tailwind) tailwind.config = {
       darkMode: 'class',
       theme: {
         extend: {
@@ -40,6 +40,15 @@
   </script>
 
   <style>
+    /* Critical shell rules: remain effective if the CDN is delayed. */
+    .hidden, [hidden] { display: none !important; }
+    body { margin: 0; font-family: system-ui, sans-serif; }
+    button, select, input, textarea { font: inherit; }
+    button { touch-action: manipulation; }
+    @media (max-width:1100px) {
+      .sf-modal-backdrop { backdrop-filter: none !important; }
+      #preview-wrapper { transition: none !important; }
+    }
     /* Custom Studio Scrollbars */
     ::-webkit-scrollbar {
       width: 6px;
@@ -1454,7 +1463,7 @@
 
       function serializeCanvasBody() {
         const doc = iframe.contentDocument;
-        if (!doc || !doc.body) return;
+        if (!doc || !doc.body || doc.getElementById("sf-lite-placeholder")) return;
         const clone = doc.body.cloneNode(true);
         const bar = clone.querySelector('#sf-floating-bar');
         if (bar) bar.remove();
@@ -1471,8 +1480,16 @@
         buildLayersTree();
       }
 
+      let sfMobileCanvasEnabled = false;
       function renderCanvas() {
         const doc = iframe.contentDocument;
+        if (matchMedia('(max-width:1100px)').matches && !sfMobileCanvasEnabled) {
+          if (doc && !doc.getElementById('sf-lite-placeholder')) {
+            doc.open(); doc.write('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:#14171c;color:#e2e8f0;font:16px system-ui;padding:24px"><div id="sf-lite-placeholder"><h2>Mobile Lite Mode</h2><p>Use Files or Code to edit without loading the visual canvas.</p><button id="sf-load-canvas" style="padding:12px">Load visual canvas</button></div></body>'); doc.close();
+            doc.getElementById('sf-load-canvas').onclick = () => { sfMobileCanvasEnabled=true; renderCanvas(); };
+          }
+          return;
+        }
         if (!doc) return;
 
         const builderInjectedStyles = `
@@ -2014,10 +2031,13 @@
         const doc = iframe.contentDocument;
         if (!doc || !doc.body) return;
         treeContainer.innerHTML = '';
-
+        if (doc.getElementById('sf-lite-placeholder')) return;
+        let layerCount=0;
+        const layerLimit=matchMedia('(max-width:1100px)').matches?350:3000;
         function walk(node, depth = 0) {
           Array.from(node.children).forEach(child => {
             if (child.id === 'sf-floating-bar' || child.tagName === 'SCRIPT' || child.tagName === 'STYLE') return;
+            if (++layerCount > layerLimit) return;
             const uid = child.dataset.sfUid;
             const isSelected = uid === state.selectedUid;
 
@@ -2046,6 +2066,7 @@
         }
 
         walk(doc.body, 0);
+        if(layerCount>layerLimit){const note=document.createElement('p');note.textContent='Layer list limited for performance. Use Code for remaining elements.';treeContainer.append(note);}
       }
 
       function renderAssetsGallery() {
@@ -2113,8 +2134,8 @@
       function runAiDesignAudit() {
         const resultsBox = document.getElementById('ai-audit-results');
         const findings = [];
-        const temp = document.createElement('div');
-        temp.innerHTML = state.html;
+        if(matchMedia('(max-width:1100px)').matches && state.html.length>100000){resultsBox.textContent='Automatic design audit paused for large projects on mobile.';return;}
+        const temp = new DOMParser().parseFromString(state.html,'text/html');
 
         const imgsWithoutAlt = Array.from(temp.querySelectorAll('img')).filter(img => !img.getAttribute('alt') || img.getAttribute('alt').trim() === '');
         if (imgsWithoutAlt.length > 0) {
@@ -2910,7 +2931,13 @@
           const modal = document.getElementById('preview-modal');
           const mFrame = document.getElementById('modal-preview-frame');
           modal.classList.remove('hidden');
-          saveEditorBuffer();refreshInteractivePreview(previewPage);
+          saveEditorBuffer();
+          if(matchMedia('(max-width:1100px)').matches){
+            const total=Object.values(state.files).reduce((n,v)=>n+String(v).length,0);
+            if(total>4*1024*1024){document.getElementById('preview-modal').classList.add('hidden');showToast('Project too large for mobile interactive preview. Use Files or Code, or test the published site.','warning');return;}
+            if(!confirm('Interactive preview runs your website scripts and may be slow. Continue?')){document.getElementById('preview-modal').classList.add('hidden');return;}
+          }
+          refreshInteractivePreview(previewPage);
         });
         document.getElementById('preview-page-select').onchange=e=>refreshInteractivePreview(e.target.value);
         window.addEventListener('message',e=>{const f=document.getElementById('modal-preview-frame');if(e.source===f.contentWindow&&typeof e.data?.siteforgePage==='string'&&Object.hasOwn(state.files,e.data.siteforgePage))refreshInteractivePreview(e.data.siteforgePage);});
@@ -3018,8 +3045,12 @@
         function resize(){if(mq.matches)show(view);else {delete document.body.dataset.mobileView;tools.hidden=true;}}
         mq.addEventListener('change',resize);resize();
       }
-      window.addEventListener('DOMContentLoaded', async()=>{await init();initMobileWorkspace();sfInitStorageMeter();});
+      window.addEventListener('DOMContentLoaded', async()=>{
+        try { await init(); initMobileWorkspace(); }
+        catch(err){console.error('SiteForge initialization failed',err);showToast('Startup failed: '+err.message+'. Reload without clearing your data.','error');}
+        finally { try {sfInitStorageMeter();} catch(err){console.error(err);} }
+      });
     })();
   </script>
 </body>
-</html>
+              </html>

@@ -842,7 +842,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       <div class="p-3 space-y-2 overflow-y-auto">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <label class="text-[10px] text-studio-muted">Patch destination<select id="patch-target" class="block mt-1 w-full bg-studio-bg border border-studio-border rounded-md px-2 py-2 text-xs text-white"><option value="project">Active Website Project</option><option value="studio">SiteForge Studio (publish to GitHub)</option></select></label>
-          <div id="studio-source-import-wrap" class="hidden"><details><summary class="text-xs text-slate-300">Manual source options</summary><label class="text-[10px] text-studio-muted">Import the SiteForge HTML you want to patch<input id="studio-source-file" type="file" accept=".html,.htm,text/html" class="block mt-1 w-full text-[10px] text-slate-300"/></label><div id="studio-source-status" class="text-[10px] text-amber-300 mt-1">No SiteForge source loaded yet.</div><button type="button" id="sf-fetch-source" class="mt-2 px-3 py-2 rounded bg-blue-600 text-white">Load latest GitHub source</button></details><p class="text-xs text-slate-300 mt-2">Publishing target: donavinredding/SiteForge · main · index.html</p><label class="block mt-2 text-xs">GitHub access token (required to publish)<input id="sf-publish-token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" class="block w-full mt-1 p-2 rounded bg-studio-bg border border-studio-border" placeholder="Fine-grained token" /></label><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="text-xs text-blue-400">Create repository access token</a></div>
+          <div id="studio-source-import-wrap" class="hidden"><details><summary class="text-xs text-slate-300">Manual source options</summary><label class="text-[10px] text-studio-muted">Import the SiteForge HTML you want to patch<input id="studio-source-file" type="file" accept=".html,.htm,text/html" class="block mt-1 w-full text-[10px] text-slate-300"/></label><div id="studio-source-status" class="text-[10px] text-amber-300 mt-1">No SiteForge source loaded yet.</div><button type="button" id="sf-fetch-source" class="mt-2 px-3 py-2 rounded bg-blue-600 text-white">Load latest GitHub source</button></details><p class="text-xs text-slate-300 mt-2">Publishing target: donavinredding/SiteForge · main · index.html</p><label class="block mt-2 text-xs">GitHub access token (required to publish)<input id="sf-publish-token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" class="block w-full mt-1 p-2 rounded bg-studio-bg border border-studio-border" placeholder="Fine-grained token" /></label><label class="block mt-2"><input id="sf-token-remember" type="checkbox"> Remember token on this device</label><button type="button" id="sf-token-forget" class="text-blue-400 mt-2">Forget token</button><p class="text-xs text-studio-muted">Stored locally, not encrypted. Use a repository-only token.</p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="text-xs text-blue-400">Create repository access token</a></div>
         </div>
         <details class="text-[10px] text-studio-muted"><summary>Supported patch operations</summary>For Studio patches, import the SiteForge HTML first and use path <code>SiteForge.html</code>. Supported JSON operations: <code>replace_file</code>, <code>create_file</code>, <code>replace_text</code>, <code>append_text</code>, <code>delete_file</code>, <code>rename_file</code>, <code>move_file</code>, <code>create_folder</code>, <code>delete_folder</code>. A simple <code>{"files":{"path":"contents"}}</code> object is also accepted.</details>
         <label class="block text-xs">Import JSON patch <input id="sf-patch-file" type="file" accept=".json,application/json,.txt" class="block mt-1 w-full" /></label><details open><summary class="text-xs text-slate-300">Paste or edit patch JSON</summary><textarea id="patch-json-input" class="sf-code w-full h-52 bg-[#0b0d10] border border-studio-border rounded-md p-3 text-[11px] leading-5 text-slate-200 resize-y" placeholder='{"operations":[{"type":"replace_text","path":"styles.css","search":"body {","replace":"body {
@@ -2389,13 +2389,15 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           preview.innerHTML=`<div class="font-semibold text-emerald-300 mb-2">Validation passed — ${pendingPatch.plan.length} operation(s)</div><ul class="list-disc pl-5 space-y-1">${pendingPatch.plan.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul><div class="mt-3 pt-2 border-t border-studio-border"><div class="font-semibold text-slate-200 mb-1">File impact</div>${pendingPatch.changes.map(c=>`<div class="text-[10px] text-slate-400">${escapeHtml(c.path)}: ${c.before===null?'new':c.before.toLocaleString()+' chars'} → ${c.after===null?'deleted':c.after.toLocaleString()+' chars'}</div>`).join('') || '<div class="text-[10px] text-studio-muted">No file contents changed.</div>'}</div><p class="mt-2 text-studio-muted">${target==='studio'?'Apply Patch publishes index.html to GitHub after confirmation. GitHub Pages deployment may take a few minutes.':'Changes are staged in memory. Applying will save them to this project and refresh the canvas.'}</p>`;
           for(const c of pendingPatch.changes){const d=document.createElement('details');const title=document.createElement('summary');title.textContent='Diff: '+c.path;d.append(title);const pre=document.createElement('pre');pre.className='whitespace-pre-wrap break-all max-h-72 overflow-auto text-[10px]';pre.textContent=diffText(pendingPatch.originalFiles[c.path],pendingPatch.files[c.path]);d.append(pre);preview.append(d);}
           document.getElementById('btn-download-studio-patch').disabled=false;
-          document.getElementById('btn-apply-patch').disabled=!pendingPatch.changes.length||!!sfDeploy||sfPublishing||sfDeployReady; document.getElementById('btn-apply-patch').textContent=target==='studio'?'Apply Patch · Publish':'Apply Patch';
+          document.getElementById('btn-apply-patch').disabled=!pendingPatch.changes.length||(target==='studio'&&(!!sfDeploy||sfPublishing||sfDeployReady)); document.getElementById('btn-apply-patch').textContent=target==='studio'?'Apply Patch · Publish':'Apply Patch';
           document.getElementById('btn-download-studio-patch').classList.toggle('hidden',target!=='studio');
           showToast('Patch validated. Review the operations before applying.', 'success');
         } catch(err) { invalidatePatch(); document.getElementById('patch-preview').innerHTML=`<span class="text-rose-300">Patch error: ${escapeHtml(err.message)}</span>`; }
       }
 
       let sfPublishing=false;
+      const sfTokenKey='siteforge:publisher:token:v1';
+      function sfInitToken(){const input=document.getElementById('sf-publish-token'), remember=document.getElementById('sf-token-remember');try{input.value=localStorage.getItem(sfTokenKey)||'';remember.checked=!!input.value;}catch{} const save=()=>{try{if(remember.checked&&input.value.trim())localStorage.setItem(sfTokenKey,input.value.trim());else localStorage.removeItem(sfTokenKey);}catch{showToast('Unable to save token locally','warning');}};input.addEventListener('change',save);remember.addEventListener('change',save);document.getElementById('sf-token-forget').onclick=()=>{input.value='';remember.checked=false;save();};}
       const sfDeployKey='siteforge:deploy:main:index:v1';
       let sfDeploy=null,sfDeployTimer=null,sfDeployChecking=false,sfDeployReady=false;
       async function sfDigest(text){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
@@ -2404,8 +2406,8 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         if(message)document.getElementById('sf-deploy-message').textContent=message;
         box.hidden=!(sfDeploy||sfDeployReady);document.getElementById('sf-deploy-spin').hidden=!sfDeploy;
         document.getElementById('sf-deploy-refresh').hidden=!sfDeployReady;
-        if(sfDeploy||sfPublishing||sfDeployReady){btn.disabled=true;btn.dataset.busy=String(!!(sfDeploy||sfPublishing));btn.textContent=sfDeployReady?'Refresh to continue':'Waiting for GitHub Pages…';}
-        else{delete btn.dataset.busy;btn.disabled=!pendingPatch?.changes?.length;}
+        if(document.getElementById('patch-target').value==='studio'&&(sfDeploy||sfPublishing||sfDeployReady)){btn.disabled=true;btn.dataset.busy=String(!!(sfDeploy||sfPublishing));btn.textContent=sfDeployReady?'Refresh to continue':'Waiting for GitHub Pages…';}
+        else{delete btn.dataset.busy;btn.disabled=!pendingPatch?.changes?.length;btn.textContent=document.getElementById('patch-target').value==='studio'?'Apply Patch · Publish':'Apply Patch';}
       }
       function sfRememberDeploy(record){localStorage.setItem(sfDeployKey,JSON.stringify(record));sfDeploy=record;}
       function sfClearDeploy(){localStorage.removeItem(sfDeployKey);sfDeploy=null;}
@@ -2424,22 +2426,23 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         if(sfDeploy){sfDeployUI('Checking previous deployment…');sfCheckDeploy();}
         window.addEventListener('storage',e=>{if(e.key===sfDeployKey&&e.newValue){try{sfDeploy=JSON.parse(e.newValue);sfDeployUI('Another tab is publishing…');sfCheckDeploy();}catch{}}});
         window.addEventListener('online',sfCheckDeploy);
+        const recovery=document.createElement('button');recovery.type='button';recovery.textContent='Check / recover pending update';box.append(recovery);recovery.onclick=async()=>{if(sfPublishing||sfDeployChecking)return;if(!sfDeploy)return;try{const r=await fetch('https://api.github.com/repos/donavinredding/SiteForge/contents/index.html?ref=main',{cache:'no-store'});if(!r.ok)throw new Error('Repository check failed');const f=await r.json();const source=new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\s/g,'')),c=>c.charCodeAt(0)));if(await sfDigest(source)===sfDeploy.hash){sfDeployUI('Commit exists; waiting for Pages.');sfCheckDeploy();return;}if(Date.now()-sfDeploy.started<120000)throw new Error('Wait two minutes before recovering an uncertain request.');if(confirm('Repository does not contain the pending update. Clear this stale lock and validate again?')){sfClearDeploy();studioSourceText='';invalidatePatch();sfDeployUI();}}catch(e){showToast(e.message,'warning');}};
       }
 
       async function sfPublishStudio(){
-        if(sfPublishing||sfDeploy||sfDeployReady||localStorage.getItem(sfDeployKey)||!validPending('studio'))return;
+        if(sfPublishing||sfDeploy||sfDeployReady){showToast('Deployment pending. Check deployment status or refresh.','warning');return;} if(!validPending('studio'))return;
         const plan=pendingPatch, tokenInput=document.getElementById('sf-publish-token');
         const token=tokenInput.value.trim();
         if(!token){showToast('Enter a repository-scoped GitHub token first.','warning');tokenInput.focus();return;}
         const html=plan.files['SiteForge.html'];
         if(html===plan.source){showToast('No changes to publish.','warning');return;}
         if(!confirm('Publish this reviewed patch to donavinredding/SiteForge, main branch, index.html?'))return;
-        sfPublishing=true;const btn=document.getElementById('btn-apply-patch');btn.disabled=true;btn.textContent='Publishing…';
+        sfPublishing=true;const btn=document.getElementById('btn-apply-patch');btn.dataset.busy='true';btn.disabled=true;btn.textContent='Publishing…';
         const url='https://api.github.com/repos/donavinredding/SiteForge/contents/index.html';
         const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
         try{
           validateStudio(html);
-          const res=await fetch(url+'?ref=main',{headers,cache:'no-store'});
+          const res=await fetch(url+'?ref=main',{headers,cache:'no-store',signal:AbortSignal.timeout(20000)});
           if(!res.ok)throw new Error('GitHub read failed (HTTP '+res.status+'). Check repository token permissions.');
           const file=await res.json();
           if(file.encoding!=='base64'||!file.sha)throw new Error('Unexpected GitHub file response.');
@@ -2448,16 +2451,16 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           if(pendingPatch!==plan||!validPending('studio'))throw new Error('Patch changed during publishing. Validate again.');
           const bytes=new TextEncoder().encode(html);let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
           sfRememberDeploy({hash:await sfDigest(html),started:Date.now()});sfDeployUI('Sending patch to GitHub…');
-          const put=await fetch(url,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({message:'Apply reviewed SiteForge patch',content:btoa(binary),sha:file.sha,branch:'main'})});
+          const put=await fetch(url,{method:'PUT',signal:AbortSignal.timeout(30000),headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({message:'Apply reviewed SiteForge patch',content:btoa(binary),sha:file.sha,branch:'main'})});
           if(!put.ok){if(put.status>=400&&put.status<500&&put.status!==408){sfClearDeploy();}throw new Error('GitHub publish failed (HTTP '+put.status+'). Check permissions or branch protection; revalidate before retrying.');}
           const result=await put.json();studioSourceText=html;invalidatePatch();
           const preview=document.getElementById('patch-preview');preview.textContent='Commit accepted. Waiting for GitHub Pages to serve the updated HTML. Commit: '+(result.commit?.sha||'confirmed');sfDeployUI('Commit accepted. Waiting for GitHub Pages…');sfCheckDeploy();
           showToast('Patch committed to GitHub.','success');
-        }catch(err){document.getElementById('patch-preview').textContent=err.message;showToast(err.message,'error');}
-        finally{tokenInput.value='';sfPublishing=false;btn.textContent='Apply Patch · Publish';sfDeployUI();if(sfDeploy)sfCheckDeploy();}
+        }catch(err){document.getElementById('patch-preview').textContent='Publish failed: '+err.message;showToast(err.message,'error');}
+        finally{if(!document.getElementById('sf-token-remember').checked)tokenInput.value='';sfPublishing=false;delete btn.dataset.busy;btn.textContent='Apply Patch · Publish';sfDeployUI();if(sfDeploy)sfCheckDeploy();}
       }
       function applyPatch() {
-        if(sfDeploy||sfPublishing||sfDeployReady){showToast('Wait for the current deployment and refresh.','warning');return;}
+        if(document.getElementById('patch-target').value==='studio'&&(sfDeploy||sfPublishing||sfDeployReady)){showToast('Wait for the current deployment and refresh.','warning');return;}
         if(document.getElementById('patch-target').value==='studio'){sfPublishStudio();return;}
         if(!validPending('project'))return;
         const plan=pendingPatch;commitFS(plan.files,plan.folders);runAiDesignAudit();
@@ -2639,8 +2642,9 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         return d;
       }
       function refreshInteractivePreview(path='index.html'){
+        let mode=document.getElementById('sf-preview-mode');if(!mode){mode=document.createElement('select');mode.id='sf-preview-mode';mode.setAttribute('aria-label','Preview mode');mode.style.cssText='background:#14171c;color:#e2e8f0;padding:8px';mode.add(new Option('Lite preview (HTML/CSS)','lite'));mode.add(new Option('Interactive preview','full'));mode.value=matchMedia('(max-width:1100px)').matches?'lite':'full';document.getElementById('modal-preview-frame').before(mode);mode.onchange=()=>refreshInteractivePreview(previewPage);}
         if(!Object.hasOwn(state.files,path)||!/\.html?$/i.test(path))return;
-        previewPage=path;const frame=document.getElementById('modal-preview-frame');let indicator=document.getElementById('sf-preview-loading');if(!indicator){indicator=document.createElement('span');indicator.id='sf-preview-loading';indicator.className='sf-mini-spin';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading preview');frame.before(indicator);}indicator.hidden=false;frame.addEventListener('load',()=>{indicator.hidden=true;},{once:true});setTimeout(()=>{indicator.hidden=true;},20000);frame.srcdoc='<!DOCTYPE html>'+previewDocument(path).documentElement.outerHTML;
+        previewPage=path;const frame=document.getElementById('modal-preview-frame');let indicator=document.getElementById('sf-preview-loading');if(!indicator){indicator=document.createElement('span');indicator.id='sf-preview-loading';indicator.className='sf-mini-spin';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Loading preview');frame.before(indicator);}indicator.hidden=false;frame.addEventListener('load',()=>{indicator.hidden=true;},{once:true});setTimeout(()=>{indicator.hidden=true;},20000);const lite=mode?.value==='lite';const doc=previewDocument(path,lite);if(lite){for(const el of doc.querySelectorAll('script,iframe,object,embed,video,audio'))el.remove();for(const el of doc.querySelectorAll('img'))el.loading='lazy';}frame.srcdoc='<!DOCTYPE html>'+doc.documentElement.outerHTML;
         const select=document.getElementById('preview-page-select');select.replaceChildren();for(const p of Object.keys(state.files).filter(p=>/\.html?$/i.test(p))){const opt=document.createElement('option');opt.value=p;opt.textContent=p;opt.selected=p===path;select.append(opt);}
       }
 
@@ -2726,7 +2730,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         async function loadPublishedSource(){
           const generation=++sourceGeneration;
           const status=document.getElementById('studio-source-status');
-          sourceButton.disabled=true; status.textContent='Loading published source…';
+          sourceButton.disabled=true;sourceButton.dataset.busy='true'; status.textContent='Loading published source…';
           try {
             if(!/^https?:$/.test(location.protocol))throw new Error('Open the published GitHub Pages website first.');
             const url='https://raw.githubusercontent.com/donavinredding/SiteForge/main/index.html';
@@ -2737,7 +2741,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
             if(generation!==sourceGeneration)return false;
             studioSourceText=source;invalidatePatch();status.textContent='Repository source loaded ('+source.length.toLocaleString()+' characters).';return true;
           }catch(err){if(generation===sourceGeneration){status.textContent='Source load failed: '+err.message+'. Import HTML manually instead.';}return false;}
-          finally{sourceButton.disabled=false;}
+          finally{sourceButton.disabled=false;delete sourceButton.dataset.busy;}
         }
         sourceButton.addEventListener('click',loadPublishedSource);
         document.getElementById('sf-patch-file').addEventListener('change',async e=>{
@@ -3120,7 +3124,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         function resize(){if(mq.matches)show(view);else {delete document.body.dataset.mobileView;tools.hidden=true;}}
         mq.addEventListener('change',resize);resize();
       }
-      window.addEventListener('DOMContentLoaded', async()=>{try{await init();initMobileWorkspace();sfInitStorageMeter();sfInitDeploy();if(typeof window.tailwind==='undefined'){window.sfBootFail('Styles failed to load. Check your connection and retry.');return;}requestAnimationFrame(()=>requestAnimationFrame(()=>window.sfBootReady()));}catch(err){console.error('SiteForge startup failed',err);window.sfBootFail('Workspace could not start. Retry loading.');}});
+      window.addEventListener('DOMContentLoaded', async()=>{try{await init();initMobileWorkspace();sfInitStorageMeter();sfInitDeploy();sfInitToken();if(typeof window.tailwind==='undefined'){window.sfBootFail('Styles failed to load. Check your connection and retry.');return;}requestAnimationFrame(()=>requestAnimationFrame(()=>window.sfBootReady()));}catch(err){console.error('SiteForge startup failed',err);window.sfBootFail('Workspace could not start. Retry loading.');}});
     })();
   </script>
 </body>

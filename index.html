@@ -259,6 +259,28 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
 
 </style>
 <style id="sf-hybrid-css">#modal-preview-frame[hidden],#sf-preview-notice[hidden],[data-sf-live-link][hidden]{display:none!important}#sf-folder-status{overflow-wrap:anywhere}#sf-folder-reimport:disabled,#sf-folder-disconnect:disabled,#btn-connect-folder:disabled,#btn-sync-folder:disabled{opacity:.4}</style>
+<style id="sf-launch-css">
+#sf-launch{box-sizing:border-box;width:min(740px,calc(100% - 24px));max-height:calc(100dvh - 26px);overflow:auto;overscroll-behavior:contain;margin:auto;padding:0;color:#e2e8f0;background:#141c2a;border:1px solid #36465e;border-radius:18px;font:14px/1.45 system-ui;box-shadow:0 24px 80px #0008}
+#sf-launch::backdrop{background:#080d17bf}
+#sf-launch .sf-launch-inner{padding:clamp(12px,3vw,22px)}
+#sf-launch header,#sf-launch .sf-launch-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#sf-launch h2{font-size:22px;font-weight:750;margin:0;color:#f8fafc}
+#sf-launch p{margin:5px 0 12px;color:#bdcce0;overflow-wrap:anywhere}
+#sf-launch .sf-launch-summary{font-weight:700;color:#93e7da;margin:0}
+#sf-launch button,#sf-launch select{background:#202e43;border:1px solid #40546c;border-radius:8px;color:#f1f5f9;padding:7px 9px;min-height:38px}
+#sf-launch button{cursor:pointer}
+#sf-launch :focus-visible{outline:2px solid #7dd3fc;outline-offset:2px}
+#sf-launch-list{display:grid;gap:5px;margin:12px 0}
+#sf-launch-list label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 8px;background:#192538;border-radius:8px}
+#sf-launch-list strong,#sf-launch-list small{display:block}
+#sf-launch-list small{color:#b6c7de}
+#sf-launch-review{padding:10px;border:1px solid #36465e;border-radius:9px}
+#sf-launch-review summary{cursor:pointer;font-weight:650}
+#sf-launch-review ul{padding-inline-start:19px;list-style:disc}
+#sf-launch-review li{overflow-wrap:anywhere;margin:4px 0}
+#sf-launch-review li[data-kind="issue"]{color:#fcd39b}
+@media(max-width:480px){#sf-launch-list small{font-size:11px}#sf-launch select{max-width:115px}}
+</style>
 </head>
 <body class="h-screen w-screen flex flex-col font-sans text-xs antialiased">
 <div id="sf-startup" role="status" aria-live="polite"><div><div class="sf-boot-logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div><h1>SiteForge Studio</h1><p id="sf-startup-message">Preparing your workspace…</p><div class="sf-boot-track" aria-hidden="true"><i></i></div><button id="sf-startup-retry" hidden onclick="location.reload()">Retry loading</button></div></div>
@@ -365,6 +387,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       <button id="btn-open-search" title="Search project and code" class="px-2 py-1.5 rounded-md bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200 font-medium">⌕ <span class="hidden lg:inline">Search</span></button>
       <button id="btn-open-patch" title="Open AI Patch Center" class="px-2 py-1.5 rounded-md bg-purple-600/20 hover:bg-purple-600/35 border border-purple-500/30 text-purple-200 font-medium">AI Patch</button>
 
+      <button id="btn-launch-checklist" type="button" class="px-2 py-1.5 rounded-md bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200 font-medium">Launch checklist</button>
       <button id="btn-preview-modal" title="Full Screen Live Preview" class="p-1.5 rounded-md bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-300 hover:text-white transition">
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
@@ -840,7 +863,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
   </div>
 </section>
 <nav id="mobile-nav" aria-label="Studio workspace"><button type="button" data-mobile-nav="canvas" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/></svg>Canvas</button><button type="button" data-mobile-nav="library" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Blocks</button><button type="button" data-mobile-nav="files" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7l2 2h9v11H3z"/></svg>Files</button><button type="button" data-mobile-nav="inspector" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="#14171c"/><circle cx="15" cy="12" r="2" fill="#14171c"/></svg>Inspector</button><button type="button" data-mobile-nav="code" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/></svg>Code</button></nav>
-<div id="sf-mobile-tools" hidden role="dialog" aria-modal="true" aria-label="Studio tools"><div id="sf-mobile-tools-panel"><div style="display:flex;align-items:center;justify-content:space-between"><strong style="font-size:18px">Studio tools</strong><button type="button" id="sf-mobile-tools-close">Close</button></div><label style="display:block;margin-top:12px">Starter template<select id="sf-mobile-template"></select></label><div id="sf-mobile-tools-grid"><button type="button" data-sf-action="btn-new-project">New project</button><button type="button" data-sf-action="btn-delete-project">Delete project</button><button type="button" data-sf-action="btn-undo">Undo</button><button type="button" data-sf-action="btn-redo">Redo</button><button type="button" data-sf-action="btn-open-search">AI Code Search</button><button type="button" data-sf-action="btn-open-patch">AI Patch Center</button><button type="button" data-sf-action="btn-preview-modal">Interactive preview</button><button type="button" data-sf-action="btn-export">Export ZIP</button><button type="button" data-sf-action="btn-workspace-backup">Backup workspace</button><button type="button" data-sf-action="sf-storage-summary">Storage details</button><button type="button" data-sf-viewport="100%">Desktop canvas</button><button type="button" data-sf-viewport="768px">Tablet canvas</button><button type="button" data-sf-viewport="375px">Mobile canvas</button></div></div></div>
+<div id="sf-mobile-tools" hidden role="dialog" aria-modal="true" aria-label="Studio tools"><div id="sf-mobile-tools-panel"><div style="display:flex;align-items:center;justify-content:space-between"><strong style="font-size:18px">Studio tools</strong><button type="button" id="sf-mobile-tools-close">Close</button></div><label style="display:block;margin-top:12px">Starter template<select id="sf-mobile-template"></select></label><div id="sf-mobile-tools-grid"><button type="button" data-sf-action="btn-new-project">New project</button><button type="button" data-sf-action="btn-delete-project">Delete project</button><button type="button" data-sf-action="btn-undo">Undo</button><button type="button" data-sf-action="btn-redo">Redo</button><button type="button" data-sf-action="btn-open-search">AI Code Search</button><button type="button" data-sf-action="btn-open-patch">AI Patch Center</button><button type="button" data-sf-action="btn-preview-modal">Interactive preview</button><button type="button" data-sf-action="btn-launch-checklist">Launch checklist</button><button type="button" data-sf-action="btn-export">Export ZIP</button><button type="button" data-sf-action="btn-workspace-backup">Backup workspace</button><button type="button" data-sf-action="sf-storage-summary">Storage details</button><button type="button" data-sf-viewport="100%">Desktop canvas</button><button type="button" data-sf-viewport="768px">Tablet canvas</button><button type="button" data-sf-viewport="375px">Mobile canvas</button></div></div></div>
   <!-- ==================== AI CODE SEARCH ==================== -->
   <div id="code-search-modal" class="hidden fixed inset-0 z-[70] sf-modal-backdrop items-center justify-center p-3">
     <section class="sf-modal-panel w-full max-w-4xl bg-studio-panel border border-studio-border rounded-xl shadow-2xl flex flex-col overflow-hidden">
@@ -3468,8 +3491,133 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         function resize(){if(mq.matches)show(view);else {delete document.body.dataset.mobileView;tools.hidden=true;}}
         mq.addEventListener('change',resize);resize();
       }
-      window.addEventListener('DOMContentLoaded', async()=>{try{await init();initMobileWorkspace();sfInitStorageMeter();sfInitDeploy();sfInitToken();if(typeof window.tailwind==='undefined'){window.sfBootFail('Styles failed to load. Check your connection and retry.');return;}requestAnimationFrame(()=>requestAnimationFrame(()=>window.sfBootReady()));}catch(err){console.error('SiteForge startup failed',err);window.sfBootFail('Workspace could not start. Retry loading.');}});
+
+      function sfInitLaunchChecklist(){
+        const rows=[
+          ['navigation','Navigation','Try menus, links, search and filters.'],
+          ['content','Content and SEO','Review titles, headings, copy and image descriptions.'],
+          ['speed','Loading speed','Try a cold load and check large images.'],
+          ['uptime','Published site','Open the live URL and check availability.'],
+          ['security','Security and privacy','Confirm HTTPS and review what data leaves the site.'],
+          ['forms','Forms','Test labels, invalid input, success and error states.'],
+          ['checkout','Checkout','Use test mode; verify totals and order confirmation.'],
+          ['integrations','Integrations','Check embeds, plugins and third-party failures.'],
+          ['mobile','Mobile and keyboard','Check narrow screens, zoom, keyboard and focus.'],
+          ['browsers','Browser compatibility','Repeat key actions in Chrome, Safari and Firefox.'],
+          ['errors','Missing pages','Check bad URLs and the published 404 experience.']
+        ];
+        const el=id=>document.getElementById(id),dialog=el('sf-launch'),list=el('sf-launch-list');
+        let marks=Object.create(null),key='',opener=null;
+        function update(){
+          const counts={passed:0,na:0,unchecked:0};
+          for(const [id] of rows) counts[marks[id]||'unchecked']++;
+          el('sf-launch-summary').textContent=counts.passed+' passed · '+counts.unchecked+' to check · '+counts.na+' not applicable';
+        }
+        function scan(){
+          const result=el('sf-launch-results'); result.replaceChildren();
+          const count=el('sf-launch-count'), cache=new Map();
+          const files=Object.keys(state.files).filter(p=>/\.html?$/i.test(p));
+          const read=p=>{
+            if(cache.has(p))return cache.get(p);
+            const h=p==='index.html'?exportIndex():state.files[p];
+            if(typeof h!=='string'||h.length>1024*1024)return null;
+            const doc=new DOMParser().parseFromString(h,'text/html');
+            cache.set(p,doc);return doc;
+          };
+          let pages=0, issues=0, skipped=0, external=0, checkedLinks=0;
+          const item=(msg,kind)=>{if(result.children.length>=30)return;const li=document.createElement('li');li.dataset.kind=kind;li.textContent=msg;result.append(li);};
+          const issue=(p,msg)=>{issues++;item(p+': '+msg,'issue');};
+          for(const p of files.slice(0,50)){
+            const doc=read(p);if(!doc){skipped++;continue;}pages++;
+            if(!doc.title.trim())issue(p,'Missing page title.');
+            if(!doc.querySelector('h1'))issue(p,'No main heading (H1).');
+            if(!doc.documentElement.lang.trim())issue(p,'Missing page language.');
+            if(doc.querySelector('img:not([alt])'))issue(p,'At least one image has no alt attribute.');
+            const seen=new Set();
+            for(const a of doc.querySelectorAll('a[href]')){
+              const href=a.getAttribute('href').trim();
+              if(!href||href==='#'||seen.has(href))continue;seen.add(href);
+              if(/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)){external++;continue;}
+              const [raw,fragment]=href.split('#',2);
+              let path=p;
+              if(raw){
+                const bare=raw.split('?')[0]; if(!bare||bare.startsWith('/'))continue;
+                path=virtualPath(bare,p);
+                if(path&&!Object.hasOwn(state.files,path)&&!/\.[a-z\d]+$/i.test(path)){
+                  const index=path.replace(/\/$/,'')+'/index.html';if(Object.hasOwn(state.files,index))path=index;else continue;
+                }
+                if(!path)continue;
+              }
+              if(++checkedLinks>3000){skipped++;break;}
+              if(!Object.hasOwn(state.files,path)){issue(p,'File not found: '+href.slice(0,180));continue;}
+              if(!fragment||!/\.html?$/i.test(path))continue;
+              const dest=read(path);if(!dest)continue;
+              let id=fragment;try{id=decodeURIComponent(fragment);}catch{}
+              if(!dest.getElementById(id)&&![...dest.getElementsByName(id)].some(x=>x.localName==='a'))issue(p,'Section not found: '+href.slice(0,180));
+            }
+            if(checkedLinks>3000)break;
+          }
+          skipped+=Math.max(0,files.length-50);
+          count.textContent=pages+' page'+(pages===1?'':'s')+' · '+issues+' issue'+(issues===1?'':'s');
+          if(!issues)item('No issues in the HTML checked. Manual and live-site checks are still needed.','note');
+          if(external)item(external+' external link'+(external===1?'':'s')+' not checked.','note');
+          if(skipped)item('Some checks were skipped because of scan limits.','note');
+          if(issues>30){const li=document.createElement('li');li.textContent='Only the first 30 issues are shown.';result.append(li);}
+        }
+        function open(source){
+          if(!state.activeProjectId||dialog.open)return;
+          opener=source?.offsetParent?source:el('sf-mobile-tools-open');
+          key='siteforge.launch.v1:'+state.activeProjectId;
+          marks=Object.create(null);
+          let canSave=true;
+          try{const old=JSON.parse(localStorage.getItem(key)||'{}');for(const [id] of rows)if(['passed','na'].includes(old?.[id]))marks[id]=old[id];}catch{canSave=false;}
+          const current=state.projects.find(p=>p.id===state.activeProjectId);
+          el('sf-launch-project').textContent=current?.name||'Current project';
+          el('sf-launch-help').textContent=canSave?'Progress stays in this browser, separately for each project. Mark only what you’ve tested.':'Browser storage is unavailable. Changes may not survive a reload.';
+          list.replaceChildren();
+          for(const [id,title,tip] of rows){
+            const label=document.createElement('label');
+            const copy=document.createElement('span'),strong=document.createElement('strong'),small=document.createElement('small');
+            strong.textContent=title;small.textContent=tip;copy.append(strong,small);
+            const select=document.createElement('select');select.setAttribute('aria-label',title);
+            for(const [value,text] of [['unchecked','To check'],['passed','Passed'],['na','Not applicable']])select.add(new Option(text,value));
+            select.value=marks[id]||'unchecked';
+            select.onchange=()=>{
+              if(select.value==='unchecked')delete marks[id];else marks[id]=select.value;
+              try{localStorage.setItem(key,JSON.stringify(marks));}catch{el('sf-launch-help').textContent='Could not save progress. Changes may not survive a reload.';}
+              update();
+            };
+            label.append(copy,select);list.append(label);
+          }
+          update();
+          el('sf-launch-review').open=false;
+          el('sf-launch-count').textContent='';
+          el('sf-launch-results').replaceChildren();
+          dialog.showModal();
+        }
+        el('sf-launch-close').onclick=()=>dialog.close();
+        el('sf-launch-scan').onclick=scan;
+        dialog.addEventListener('close',()=>opener?.focus());
+        el('btn-launch-checklist').onclick=e=>open(e.currentTarget);
+      }
+
+      window.addEventListener('DOMContentLoaded', async()=>{try{await init();initMobileWorkspace();sfInitLaunchChecklist();sfInitStorageMeter();sfInitDeploy();sfInitToken();if(typeof window.tailwind==='undefined'){window.sfBootFail('Styles failed to load. Check your connection and retry.');return;}requestAnimationFrame(()=>requestAnimationFrame(()=>window.sfBootReady()));}catch(err){console.error('SiteForge startup failed',err);window.sfBootFail('Workspace could not start. Retry loading.');}});
     })();
   </script>
+<dialog id="sf-launch" aria-labelledby="sf-launch-title">
+  <div class="sf-launch-inner">
+    <header><h2 id="sf-launch-title">Launch checklist</h2><button type="button" id="sf-launch-close" autofocus>Close</button></header>
+    <p id="sf-launch-project"></p>
+    <p class="sf-launch-summary" id="sf-launch-summary" role="status"></p>
+    <div id="sf-launch-list" aria-label="Manual launch checks"></div>
+    <details id="sf-launch-review">
+      <summary>Local page scan</summary>
+      <p>Checks saved draft HTML. It does not open external links, publish anything, or test site uptime.</p>
+      <div class="sf-launch-actions"><button type="button" id="sf-launch-scan">Scan local pages</button><span id="sf-launch-count" role="status"></span></div>
+      <ul id="sf-launch-results"></ul>
+    </details>
+    <p id="sf-launch-help">Progress stays in this browser, separately for each project. Mark only what you’ve tested.</p>
+  </div>
+</dialog>
 </body>
   </html>

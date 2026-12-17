@@ -1373,7 +1373,10 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         };
         toast.className = `pointer-events-auto px-3.5 py-2.5 rounded-lg border shadow-xl text-xs font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
         toast.innerHTML = `<span class="w-2 h-2 rounded-full ${type === 'success' ? 'bg-emerald-400' : type === 'warning' ? 'bg-amber-400' : 'bg-blue-400'}"></span><span>${escapeHtml(message)}</span>`;
+        toast.dataset.noticeType=type;
+        for(const existing of [...container.children])if(existing.textContent===toast.textContent)existing.remove();
         container.appendChild(toast);
+        while(container.children.length>2){const oldest=[...container.children].find(n=>!['warning','error'].includes(n.dataset.noticeType))||container.firstElementChild;oldest.remove();}
         requestAnimationFrame(() => {
           toast.classList.remove('translate-y-2', 'opacity-0');
         });
@@ -3330,6 +3333,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         document.getElementById('btn-preview-modal').addEventListener('click', () => {
           const modal = document.getElementById('preview-modal');
           const mFrame = document.getElementById('modal-preview-frame');
+          for(const notice of document.querySelectorAll('#toast-container [data-notice-type]'))if(!['warning','error'].includes(notice.dataset.noticeType))notice.remove();
           modal.classList.remove('hidden');
           saveEditorBuffer();refreshInteractivePreview(sfVisualPage());
         });

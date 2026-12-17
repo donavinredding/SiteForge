@@ -1074,7 +1074,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           const block=BLOCK_LIBRARY.flatMap(g=>g.items).find(i=>i.id==='focus-board');
           if(block){const temp=document.createElement('template');temp.innerHTML=block.html;sfAssignFocusBoardIds(temp.content.firstElementChild);html.splice(3,0,temp.innerHTML);}
         }
-        return {name:names[kind],html:html.join('\n'),css:TEMPLATES.blank.css,js:TEMPLATES.blank.js};
+        return {name:names[kind],html:sfIndexDocument(html.join('\n'),names[kind]),css:TEMPLATES.blank.css,js:TEMPLATES.blank.js};
       }
       function createNewProject(customName = null, templateKey = 'blank') {
         const nextNum = state.projects.length + 1;
@@ -1614,12 +1614,45 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:7px;padding:5px 8px;flex-wrap:wrap;background:#181c22;color:#e3e8ef';
           select=document.createElement('select');select.id='sf-design-page';select.setAttribute('aria-label','Visual page');select.style.cssText='background:#272e38;color:#e3e8ef;padding:6px';
           const add=document.createElement('button');add.type='button';add.textContent='New page';add.style.cssText='padding:6px 10px;border:1px solid #65778b;border-radius:5px';add.onclick=sfNewVisualPage;
-          const label=document.createElement('label');label.htmlFor=select.id;label.textContent='Page';row.append(label,select,add);iframe.parentElement.before(row);
+          const label=document.createElement('label');label.htmlFor=select.id;label.textContent='Page';const title=document.createElement('button');title.type='button';title.textContent='Page title';title.style.cssText=add.style.cssText;title.onclick=()=>sfEditPageTitle(title);row.append(label,select,add,title);iframe.parentElement.before(row);
           select.onchange=()=>{saveEditorBuffer();sfDesignPage=select.value;state.activeFilePath=sfDesignPage;state.selectedUid=null;renderCanvas();syncCodeEditorFromState();};
         }
         sfDesignPage=sfVisualPage();select.replaceChildren();
         for(const p of Object.keys(state.files).filter(x=>/\.html?$/i.test(x)))select.add(new Option(sfPageLabel(p),p,false,p===sfDesignPage));
       }
+      function sfEditPageTitle(opener){
+        const path=sfVisualPage(), project=state.activeProjectId;
+        const source=path==='index.html'?exportIndex():state.files[path];
+        const dlg=document.createElement('dialog');dlg.id='sf-page-title-dialog';
+        dlg.setAttribute('aria-labelledby','sf-page-title-label');
+        dlg.style.cssText='box-sizing:border-box;width:min(440px,calc(100vw - 24px));margin:auto;background:#141c2a;color:#e2e8f0;border:1px solid #36465e;border-radius:14px;padding:18px;font:14px/1.5 system-ui';
+        const form=document.createElement('form'),head=document.createElement('h2'),label=document.createElement('label'),input=document.createElement('input'),hint=document.createElement('p'),save=document.createElement('button'),cancel=document.createElement('button');
+        head.id='sf-page-title-label';head.textContent='Page title';head.style.cssText='font-weight:700;font-size:20px;margin:0 0 8px';
+        hint.textContent='This title appears in browser tabs. It doesn’t change the heading visitors see on the page.';hint.style.margin='0 0 12px';
+        label.textContent='Browser tab title';input.required=true;input.maxLength=160;input.autofocus=true;input.value=new DOMParser().parseFromString(source,'text/html').title;
+        input.style.cssText='display:block;width:100%;color:#f8fafc;background:#202e43;border:1px solid #526780;border-radius:7px;padding:9px;margin:4px 0 12px';
+        input.oninput=()=>input.setCustomValidity('');
+        label.append(input);save.type='submit';save.textContent='Save page title';cancel.type='button';cancel.textContent='Cancel';
+        for(const b of [save,cancel])b.style.cssText='border:1px solid #526780;border-radius:7px;padding:7px 10px;margin-right:7px;background:#202e43';
+        cancel.onclick=()=>dlg.close();
+        form.onsubmit=e=>{
+          e.preventDefault();const title=input.value.trim();
+          if(!title){input.setCustomValidity('Enter a page title.');input.reportValidity();return;}
+          if(project!==state.activeProjectId||!Object.hasOwn(state.files,path)){dlg.close();return;}
+          saveEditorBuffer();
+          const doc=new DOMParser().parseFromString(path==='index.html'?exportIndex():state.files[path],'text/html');
+          if(doc.title!==title){
+            doc.title=title;
+            const updated='<!DOCTYPE html>'+doc.documentElement.outerHTML;
+            state.files[path]=updated;syncCoreFileToState(path,updated);
+            renderCanvas();syncCodeEditorFromState();pushHistory();showToast('Page title saved','success');
+          }
+          dlg.close();
+        };
+        form.append(head,hint,label,save,cancel);dlg.append(form);document.body.append(dlg);
+        dlg.addEventListener('close',()=>{dlg.remove();opener?.focus();},{once:true});dlg.showModal();input.focus();
+      }
+
       function sfNewVisualPage(){
         const dlg=document.createElement('dialog');dlg.style.cssText='background:#181c22;color:#e3e8ef;border:1px solid #65778b;border-radius:9px;padding:18px';
         const form=document.createElement('form');const label=document.createElement('label');label.textContent='Page name ';
@@ -2863,7 +2896,8 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       let lastSearchResult=null;
       function setContext(value){document.getElementById('code-context-output').value=value+'\n\nPatch format: JSON {"operations":[{"type":"replace_text","path":"filename","search":"exact old text","replace":"new text"}]}';}
       function isFullHtml(html){return /<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>]/i.test(html);}
-      function exportIndex(){if(isFullHtml(state.html))return state.html;return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"></head><body>'+state.html+'<script src="script.js"><\/script></body></html>';}
+      function sfIndexDocument(body,title=''){return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+(title?'<title>'+escapeHtml(title)+'</title>':'')+'<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"></head><body>'+body+'<script src="script.js"><\/script></body></html>';}
+      function exportIndex(){return isFullHtml(state.html)?state.html:sfIndexDocument(state.html);}
       function virtualPath(raw,base){if(!raw||/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw))return null;try{const url=new URL(raw,'https://siteforge.invalid/'+base);if(url.origin!=='https://siteforge.invalid')return null;return decodeURIComponent(url.pathname.slice(1));}catch{return null;}}
       function mimeFor(path){return ({css:'text/css',js:'text/javascript',mjs:'text/javascript',json:'application/json',svg:'image/svg+xml',html:'text/html',txt:'text/plain',xml:'application/xml'})[path.split('.').pop().toLowerCase()]||'application/octet-stream';}
       function dataFor(path,content){return isBinary(content)?content:'data:'+mimeFor(path)+';charset=utf-8,'+encodeURIComponent(content);}
@@ -3597,6 +3631,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         }
         el('sf-launch-close').onclick=()=>dialog.close();
         el('sf-launch-scan').onclick=scan;
+        el('sf-launch-edit-title').onclick=()=>{dialog.close();sfEditPageTitle(el('sf-mobile-tools-open').offsetParent?el('sf-mobile-tools-open'):el('btn-launch-checklist'));};
         dialog.addEventListener('close',()=>opener?.focus());
         el('btn-launch-checklist').onclick=e=>open(e.currentTarget);
       }
@@ -3616,6 +3651,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
       <div class="sf-launch-actions"><button type="button" id="sf-launch-scan">Scan local pages</button><span id="sf-launch-count" role="status"></span></div>
       <ul id="sf-launch-results"></ul>
     </details>
+    <button type="button" id="sf-launch-edit-title" style="margin-top:10px">Edit page title</button>
     <p id="sf-launch-help">Progress stays in this browser, separately for each project. Mark only what you’ve tested.</p>
   </div>
 </dialog>

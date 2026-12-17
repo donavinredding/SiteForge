@@ -3458,7 +3458,7 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!tools.hidden)closeTools();});
         document.querySelectorAll('[data-sf-action]').forEach(b=>b.onclick=()=>{const target=document.getElementById(b.dataset.sfAction);if(!tools.hidden)closeTools();if(target&&!target.disabled)target.click();});
         tools.querySelectorAll('[data-sf-viewport]').forEach(b=>b.onclick=()=>{closeTools();show('canvas');document.querySelector('[data-viewport="'+b.dataset.sfViewport+'"]').click();});
-        mobileTemplate.onchange=()=>{template.value=mobileTemplate.value;closeTools();template.dispatchEvent(new Event('change',{bubbles:true}));};
+        mobileTemplate.onchange=()=>{template.value=mobileTemplate.value;};
         nav.addEventListener('click',e=>{const b=e.target.closest('[data-mobile-nav]');if(b)show(b.dataset.mobileNav);});
         document.getElementById('btn-toggle-code').addEventListener('click',()=>{if(mq.matches)show(codeDrawer.classList.contains('hidden')?'canvas':'code');});
         document.getElementById('btn-close-drawer').addEventListener('click',()=>show('canvas'));

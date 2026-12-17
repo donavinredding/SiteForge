@@ -313,6 +313,15 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
           <option value="portfolio">Portfolio Showcase</option>
           <option value="product">Product Launch</option>
           <option value="blank">Blank Canvas</option>
+          <optgroup label="Starter websites">
+            <option value="starter-business">Cedar &amp; Stone · Local Business</option>
+            <option value="starter-store">Field &amp; Form · Online Store</option>
+            <option value="starter-portfolio">Mara Vale · Portfolio</option>
+            <option value="starter-blog">The Slow Pour · Blog</option>
+            <option value="starter-landing">Pocket Pace · App Landing</option>
+            <option value="starter-dashboard">Daybeam · Dashboard</option>
+            <option value="starter-directory">Trail Notes · Directory</option>
+          </optgroup>
         </select>
       </div>
     </div>
@@ -1031,10 +1040,24 @@ html.sf-booting:not(:has(#sf-startup))::before{content:'SiteForge Studio · Load
         }
       }
 
+      function sfStarterWebsite(key){
+        const names={"business":"Cedar & Stone","store":"Field & Form","portfolio":"Mara Vale","blog":"The Slow Pour","landing":"Pocket Pace","dashboard":"Daybeam","directory":"Trail Notes"};
+        if(!key.startsWith('starter-'))return null;
+        const kind=key.slice(8);if(!Object.hasOwn(names,kind))return null;
+        const group=BLOCK_LIBRARY.find(g=>g.category.toLowerCase()==='starter sections · '+kind);
+        if(!group)return null;
+        const html=group.items.map(i=>i.html);
+        if(kind==='dashboard'){
+          const block=BLOCK_LIBRARY.flatMap(g=>g.items).find(i=>i.id==='focus-board');
+          if(block){const temp=document.createElement('template');temp.innerHTML=block.html;sfAssignFocusBoardIds(temp.content.firstElementChild);html.splice(3,0,temp.innerHTML);}
+        }
+        return {name:names[kind],html:html.join('\n'),css:TEMPLATES.blank.css,js:TEMPLATES.blank.js};
+      }
       function createNewProject(customName = null, templateKey = 'blank') {
         const nextNum = state.projects.length + 1;
-        const name = (customName && customName.trim()) ? customName.trim() : `Project ${nextNum}`;
-        const tpl = TEMPLATES[templateKey] || TEMPLATES.blank;
+        const starter=sfStarterWebsite(templateKey);
+        const name = (customName && customName.trim()) ? customName.trim() : starter?`${starter.name} · Draft ${nextNum}`:`Project ${nextNum}`;
+        const tpl = starter || TEMPLATES[templateKey] || TEMPLATES.blank;
 
         const newProj = {
           id: generateProjectId(),
